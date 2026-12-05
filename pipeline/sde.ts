@@ -28,7 +28,8 @@ export async function downloadSde(dir: string, build: number): Promise<string> {
   try {
     await access(file);
   } catch {
-    await writeAtomic(file, await get(DOWNLOAD.replace("%d", String(build))));
+    // It is about 100 MB.
+    await writeAtomic(file, await get(DOWNLOAD.replace("%d", String(build)), 30 * 60_000));
   }
   return file;
 }

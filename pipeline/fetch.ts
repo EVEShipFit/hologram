@@ -10,15 +10,15 @@ class StatusError extends Error {
 }
 
 /**
- * Fetches a URL. A build fetches hundreds of files, and the odd one fails; so it retries, unless the server made clear
+ * Fetches a URL, within `timeout` milliseconds an attempt. A build fetches hundreds of files, and the odd one fails; so it retries, unless the server made clear
  * that trying again will not help.
  */
-export async function get(url: string): Promise<Buffer> {
+export async function get(url: string, timeout = 5 * 60_000): Promise<Buffer> {
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {
         headers: { "User-Agent": USER_AGENT },
-        signal: AbortSignal.timeout(5 * 60_000),
+        signal: AbortSignal.timeout(timeout),
       });
       if (!response.ok) throw new StatusError(url, response.status);
       return Buffer.from(await response.arrayBuffer());

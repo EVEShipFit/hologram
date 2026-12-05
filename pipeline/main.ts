@@ -29,7 +29,10 @@ const cacheDir = values["cache-dir"];
 const sdeDir = values["sde-dir"];
 
 async function pickBuild(latest: boolean): Promise<number> {
-  if (values.build !== undefined) return Number(values.build);
+  if (values.build !== undefined) {
+    if (!/^\d+$/.test(values.build)) throw new Error(`--build takes a number, not ${values.build}`);
+    return Number(values.build);
+  }
   if (!latest) {
     const local = await localBuild(sdeDir);
     if (local !== undefined) return local;
