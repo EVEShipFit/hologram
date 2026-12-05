@@ -64,7 +64,8 @@ jobs:
           node pipeline/main.ts hulls
 
       - name: Save cache
-        if: github.ref == 'refs/heads/main'
+        # Also when a hull cannot be read, so the files fetched so far are kept.
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@v6
         with:
           path: cache
