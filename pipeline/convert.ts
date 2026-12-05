@@ -21,9 +21,9 @@ export interface Hull {
 export interface Converted {
   /** By the name of the hull. */
   hulls: Map<string, Hull>;
-  /** The six faces of the cube of the nebula behind the ship. */
+  /** The six faces of the cube of the nebula behind the hull. */
   nebula: string[];
-  /** The grid below the ship. */
+  /** The grid below the hull. */
   grid: string;
 }
 

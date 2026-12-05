@@ -16,7 +16,7 @@ const WEBP = { quality: 75, effort: 6 };
 const CHROMIUM_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
 export interface Job {
-  /** Any ship of the hull. */
+  /** Any ship or structure of the hull. */
   typeId: number;
   name: string;
 }
@@ -105,7 +105,7 @@ async function viewerHash(): Promise<string> {
  */
 export async function addScreenshots(
   converted: Converted,
-  ships: Map<number, string>,
+  types: Map<number, string>,
   dir: string,
   cache: string,
   progress: (name: string, error?: unknown) => void,
@@ -129,7 +129,7 @@ export async function addScreenshots(
   };
 
   const jobs: Job[] = [];
-  const typeIds = new Map([...ships].map(([typeId, hull]) => [hull, typeId]));
+  const typeIds = new Map([...types].map(([typeId, hull]) => [hull, typeId]));
   for (const name of converted.hulls.keys()) {
     try {
       await use(name, await readFile(cached(name)));

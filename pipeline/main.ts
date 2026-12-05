@@ -10,13 +10,13 @@ import { writeIndex } from "./index.ts";
 import { readMesh } from "./mesh.ts";
 import { loadIndex, openResources } from "./resources.ts";
 import { addScreenshots } from "./screenshots.ts";
-import { downloadSde, latestBuild, localBuild, readTables, shipHulls, type Server } from "./sde.ts";
+import { downloadSde, latestBuild, localBuild, readTables, typeHulls, type Server } from "./sde.ts";
 
 const USAGE = `Usage: node pipeline/main.ts [options] <command>
 
 Commands:
   download   fetch the latest SDE into sde/, and the client's resource index into cache/
-  ships      list the hull of every ship
+  types      list the hull of every ship and structure
   hulls      read the mesh of every hull, and tell its size
   build      convert the hulls, and what is behind them, to dist/hologram/, with an index in dist/hologram.dat;
              then take a screenshot of each hull, unless --no-screenshots
@@ -71,16 +71,16 @@ switch (positionals[0]) {
     console.log(`Build ${build}: ${index.size} files in the client`);
     break;
   }
-  case "ships": {
+  case "types": {
     const build = await pickBuild(false);
-    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
+    const hulls = typeHulls(await readTables(await downloadSde(sdeDir, server, build)));
     for (const [typeId, hull] of hulls) console.log(`${typeId}\t${hull}`);
-    console.log(`Build ${build}: ${hulls.size} ships, ${new Set(hulls.values()).size} hulls`);
+    console.log(`Build ${build}: ${hulls.size} ships and structures, ${new Set(hulls.values()).size} hulls`);
     break;
   }
   case "hulls": {
     const build = await pickBuild(false);
-    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
+    const hulls = typeHulls(await readTables(await downloadSde(sdeDir, server, build)));
     const open = openResources(cacheDir, await loadIndex(cacheDir, build));
     const names = [...new Set(hulls.values())];
     const width = String(names.length).length;
@@ -107,9 +107,9 @@ switch (positionals[0]) {
   }
   case "build": {
     const build = await pickBuild(false);
-    const ships = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
+    const types = typeHulls(await readTables(await downloadSde(sdeDir, server, build)));
     const open = openResources(cacheDir, await loadIndex(cacheDir, build));
-    const names = [...new Set(ships.values())];
+    const names = [...new Set(types.values())];
     const width = String(names.length).length;
     let done = 0;
     let failed = 0;
@@ -127,13 +127,13 @@ switch (positionals[0]) {
       }
     });
 
-    await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, ships));
+    await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, types));
 
     if (values.screenshots) {
       // The viewer takes them from the build so far.
       const hulls = converted.hulls.size;
       done = 0;
-      await addScreenshots(converted, ships, outDir, cacheDir, (name, error) => {
+      await addScreenshots(converted, types, outDir, cacheDir, (name, error) => {
         const progress = `[${String(++done).padStart(width)}/${hulls}] screenshot`;
         if (error === undefined) {
           console.log(`${progress} ${name}`);
@@ -142,7 +142,7 @@ switch (positionals[0]) {
           failedScreenshots++;
         }
       });
-      await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, ships));
+      await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, types));
     }
 
     const files = await readdir(dir);

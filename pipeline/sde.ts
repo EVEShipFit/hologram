@@ -9,7 +9,8 @@ import { get } from "./fetch.ts";
 const STATIC_DATA = "https://developers.eveonline.com/static-data";
 
 export type Server = "tranquility" | "singularity";
-const SHIPS = 6;
+/** Ships, and structures like Upwell citadels; EVE shows both as a hologram while fitting them. */
+const CATEGORIES = [6, 65];
 
 /** The build number of the SDE currently on a server; the client shares it. */
 export async function latestBuild(server: Server): Promise<number> {
@@ -72,12 +73,15 @@ export async function readTables(zip: string): Promise<Tables> {
   return { types, groups, graphics };
 }
 
-/** The hull of every published ship, by type ID. */
-export function shipHulls({ types, groups, graphics }: Tables): Map<number, string> {
+/** The hull of every published ship and structure, by type ID. */
+export function typeHulls({ types, groups, graphics }: Tables): Map<number, string> {
   const hulls = new Map<number, string>();
   for (const [id, { groupID, graphicID, published }] of types) {
     const hull = graphics.get(graphicID ?? 0)?.sofHullName;
-    if (published && groups.get(groupID)?.categoryID === SHIPS && hull !== undefined) hulls.set(id, hull);
+    const category = groups.get(groupID)?.categoryID;
+    if (published && category !== undefined && CATEGORIES.includes(category) && hull !== undefined) {
+      hulls.set(id, hull);
+    }
   }
   return hulls;
 }

@@ -32,7 +32,8 @@ export function packHull({ centre, size, vertices, parts }: Mesh): PackedHull {
   for (const [normalMap, all] of parts) {
     const triangles = all.filter((corner) => new Set(corner.map((i) => positionKeys[i])).size === 3);
     if (triangles.length === 0) continue;
-    corners.push(...alongSurface(triangles, vertexKeys).flat());
+    // Not pushed with a spread: the largest hulls have more corners than a call takes arguments.
+    for (const triangle of alongSurface(triangles, vertexKeys)) corners.push(...triangle);
     packedParts.push({ triangles: triangles.length });
     normalMaps.push(normalMap);
   }

@@ -3,16 +3,16 @@ import { createLightBuffer, createProgram, createTexture, type Program } from ".
 import type { Files } from "./load.ts";
 import { finishShaders, gridShaders, hullShaders, nebulaShaders } from "./shaders.ts";
 
-/** How much of their light the parts of the ship behind others keep. */
+/** How much of their light the parts of the hull behind others keep. */
 const BEHIND = 0.15;
 
-/** In metres, the same for every ship; measured on screenshots of EVE, so details might differ. */
+/** In metres, the same for every hull; measured on screenshots of EVE, so details might differ. */
 const GRID_CELL = 182;
 
-/** How far the grid is under the middle of the ship, in its size, unless the ship reaches lower. */
+/** How far the grid is under the middle of the hull, in its size, unless the hull reaches lower. */
 const GRID_DEPTH = 0.91;
 
-/** Prepares to draw a ship and what is around it; returns what draws them. */
+/** Prepares to draw a hull and what is around it; returns what draws them. */
 export function createScene(gl: WebGL2RenderingContext, { hull, normalMaps, nebula, grid }: Files) {
   const programs = {
     nebula: createProgram(gl, nebulaShaders),

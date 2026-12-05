@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { loadHologram, unpackHull, type Hologram } from "../src/index.ts";
 
 const RIFTER = 587;
+const ASTRAHUS = 35832;
 const DAMAGE_CONTROL_II = 2048;
 
 const dat = new URL("../dist/hologram.dat", import.meta.url);
@@ -39,16 +40,27 @@ test("a ship has a mesh, with a normal map for each part", { skip }, () => {
   assert.equal(hull.parts.length, ship.normalMaps.length);
 });
 
-test("every ship is listed, in order", { skip }, () => {
+test("a structure has a mesh, with a normal map for each part", { skip }, () => {
+  const structure = hologram.ship(ASTRAHUS);
+  assert.ok(structure !== undefined);
+  assertExists(structure.mesh);
+  structure.normalMaps.forEach(assertExists);
+
+  const hull = unpackHull(new Uint8Array(gunzipSync(readFileSync(fileURLToPath(structure.mesh)))).buffer);
+  assert.equal(hull.parts.length, structure.normalMaps.length);
+});
+
+test("every ship and structure is listed, in order", { skip }, () => {
   const typeIds = hologram.typeIds();
   assert.ok(typeIds.includes(RIFTER));
+  assert.ok(typeIds.includes(ASTRAHUS));
   assert.deepEqual(
     typeIds,
     typeIds.toSorted((a, b) => a - b),
   );
 });
 
-test("a type that is no ship has no files", { skip }, () => {
+test("a type that is no ship or structure has no files", { skip }, () => {
   assert.equal(hologram.ship(DAMAGE_CONTROL_II), undefined);
 });
 

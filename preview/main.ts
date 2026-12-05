@@ -8,7 +8,7 @@ const size = element("size") as HTMLInputElement;
 const error = element("error");
 
 const hologram = await loadHologram({ url: "/hologram.dat" }, { baseUrl: "/hologram/" });
-// Without an SDE in sde/, ships show by type ID.
+// Without an SDE in sde/, they show by type ID.
 const names = (await fetch("/names.json").then((response) => (response.ok ? response.json() : {}))) as Record<
   number,
   string
