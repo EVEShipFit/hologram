@@ -2,7 +2,9 @@
 
 import { parseArgs } from "node:util";
 
-import { loadIndex } from "./resources.ts";
+import { readHull } from "./black.ts";
+import { readMesh } from "./mesh.ts";
+import { loadIndex, openResources } from "./resources.ts";
 import { downloadSde, latestBuild, localBuild, readTables, shipHulls } from "./sde.ts";
 
 const USAGE = `Usage: node pipeline/main.ts [options] <command>
@@ -10,6 +12,7 @@ const USAGE = `Usage: node pipeline/main.ts [options] <command>
 Commands:
   download   fetch the latest SDE into sde/, and the client's resource index into cache/
   ships      list the hull of every ship
+  hulls      read the mesh of every hull, and tell its size
 
 Options:
   --build <number>   the SDE and client build to use; defaults to the newest SDE in sde/, or else the latest
@@ -53,6 +56,33 @@ switch (positionals[0]) {
     const hulls = shipHulls(await readTables(await downloadSde(sdeDir, build)));
     for (const [typeId, hull] of hulls) console.log(`${typeId}\t${hull}`);
     console.log(`Build ${build}: ${hulls.size} ships, ${new Set(hulls.values()).size} hulls`);
+    break;
+  }
+  case "hulls": {
+    const build = await pickBuild(false);
+    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, build)));
+    const open = openResources(cacheDir, await loadIndex(cacheDir, build));
+    const names = [...new Set(hulls.values())];
+    const width = String(names.length).length;
+    let failed = 0;
+    for (const [i, name] of names.entries()) {
+      const progress = `[${String(i + 1).padStart(width)}/${names.length}]`;
+      try {
+        const hull = readHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`));
+        const mesh = readMesh(await open(hull.geometryResFilePath), hull);
+        const triangles = [...mesh.parts.values()].reduce((sum, part) => sum + part.length, 0);
+        console.log(
+          `${progress} ${name}\t${mesh.vertices.length} vertices\t${triangles} triangles\t${mesh.parts.size} parts`,
+        );
+      } catch (error) {
+        console.error(`${progress} ${name}:`, error);
+        failed++;
+      }
+    }
+    if (failed > 0) {
+      console.error(`${failed} hulls could not be read`);
+      process.exitCode = 1;
+    }
     break;
   }
   default:
