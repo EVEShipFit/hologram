@@ -51,15 +51,6 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
-      # The client's files and the screenshots are kept between runs, so only new ones are fetched and taken.
-      - name: Restore cache
-        uses: actions/cache/restore@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
-          restore-keys: |
-            hologram-cache-
-
       - name: Build hulls
         id: build
         run: |
@@ -68,14 +59,6 @@ jobs:
 
           node pipeline/main.ts build --build "${BUILD}"
           echo "build=${BUILD}" >> "${GITHUB_OUTPUT}"
-
-      - name: Save cache
-        # Also when a hull fails, so the files fetched so far are kept.
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
 
       - name: Compare with latest release
         id: compare
@@ -191,14 +174,6 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
-      - name: Restore cache
-        uses: actions/cache/restore@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
-          restore-keys: |
-            hologram-cache-
-
       - name: Build hulls
         run: |
           node pipeline/main.ts build --build ${{ steps.version.outputs.build }}
@@ -309,14 +284,6 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
-
-      - name: Restore cache
-        uses: actions/cache/restore@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
-          restore-keys: |
-            hologram-cache-
 
       - name: Build hulls
         run: |

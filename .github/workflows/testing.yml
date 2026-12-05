@@ -69,26 +69,9 @@ jobs:
         run: |
           npm test
 
-      # The client's files are kept between runs, so only new ones are fetched from EVE's CDN.
-      - name: Restore cache
-        uses: actions/cache/restore@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
-          restore-keys: |
-            hologram-cache-
-
       - name: Build hulls
         run: |
           node pipeline/main.ts build
-
-      - name: Save cache
-        # Also when a hull cannot be read, so the files fetched so far are kept.
-        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-        uses: actions/cache/save@v6
-        with:
-          path: cache
-          key: hologram-cache-${{ github.run_id }}
 
       - name: Check npm package
         run: |
