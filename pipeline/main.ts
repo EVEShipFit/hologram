@@ -27,7 +27,8 @@ Options:
   --cache-dir <dir>  where the resource index and the client's files are kept (default: cache)
   --out-dir <dir>    where build writes to (default: dist)
   --sde-dir <dir>    where the SDE is kept (default: sde)
-  --server <name>    the server the SDE is from: tranquility or singularity (default: tranquility)
+  --server <name>    the server the SDE is from: tranquility or singularity (default: tranquility); those of
+                     Singularity are kept in sde/singularity/
 `;
 
 const { values, positionals } = parseArgs({
@@ -56,7 +57,7 @@ async function pickBuild(latest: boolean): Promise<number> {
     return Number(values.build);
   }
   if (!latest) {
-    const local = await localBuild(sdeDir);
+    const local = await localBuild(sdeDir, server);
     if (local !== undefined) return local;
   }
   return latestBuild(server);

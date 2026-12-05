@@ -69,6 +69,8 @@ jobs:
           echo "build=${BUILD}" >> "${GITHUB_OUTPUT}"
 
       - name: Save cache
+        # Also when a hull fails, so the files fetched so far are kept.
+        if: ${{ !cancelled() }}
         uses: actions/cache/save@v6
         with:
           path: cache
@@ -136,7 +138,8 @@ jobs:
             NOTES=$(printf "%s\n%s" "${NOTES}" "${GENERATED}")
           fi
 
-          gh release create "${TAG}" --target "${GITHUB_SHA}" --title "${TAG}" --notes "${NOTES}"
+          # With hologram.dat, so the next run can compare with it, also when publishing fails.
+          gh release create "${TAG}" dist/hologram.dat --target "${GITHUB_SHA}" --title "${TAG}" --notes "${NOTES}"
           echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
 
   publish:
@@ -283,8 +286,13 @@ jobs:
         # v<major>.<SDE build>.0-singularity.<run>, below the release of the same build.
         run: |
           BUILD=$(curl -sSfL https://developers.eveonline.com/static-data/singularity/latest.jsonl | jq -r 'select(._key == "sde") | .buildNumber')
-          MAJOR=$(gh release view --json tagName --jq .tagName 2>/dev/null | cut -b2- | cut -d. -f1)
-          VERSION="${MAJOR:-1}.${BUILD}.0-singularity.${GITHUB_RUN_NUMBER}"
+          # As the first version on npm, it would become the latest too.
+          if ! LATEST=$(gh release view --json tagName --jq .tagName); then
+            echo "::error::Release a build of Tranquility first"
+            exit 1
+          fi
+          MAJOR=$(echo "${LATEST}" | cut -b2- | cut -d. -f1)
+          VERSION="${MAJOR}.${BUILD}.0-singularity.${GITHUB_RUN_NUMBER}"
           echo "Version: ${VERSION}"
 
           npm version --no-git-tag-version "${VERSION}"

@@ -12,7 +12,7 @@ function names(): Plugin {
     configureServer(server) {
       server.middlewares.use("/names.json", (_, res, next) => {
         void (async () => {
-          const build = await localBuild("sde");
+          const build = await localBuild("sde", "tranquility");
           if (build === undefined) {
             res.statusCode = 404;
             res.end();

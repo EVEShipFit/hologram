@@ -24,9 +24,12 @@ export async function latestBuild(server: Server): Promise<number> {
 
 const fileName = (build: number) => `eve-online-static-data-${build}-jsonl.zip`;
 
+/** Those of Singularity are kept apart, so they are not taken for the newest of Tranquility. */
+const serverDir = (dir: string, server: Server) => (server === "tranquility" ? dir : join(dir, server));
+
 /** Fetches the SDE of a build into `dir`, unless it is there already, and returns its path. */
 export async function downloadSde(dir: string, server: Server, build: number): Promise<string> {
-  const file = join(dir, fileName(build));
+  const file = join(serverDir(dir, server), fileName(build));
   try {
     await access(file);
   } catch {
@@ -37,8 +40,8 @@ export async function downloadSde(dir: string, server: Server, build: number): P
 }
 
 /** The build number of the newest SDE in `dir`, or undefined when there is none. */
-export async function localBuild(dir: string): Promise<number | undefined> {
-  const builds = (await readdir(dir).catch(() => []))
+export async function localBuild(dir: string, server: Server): Promise<number | undefined> {
+  const builds = (await readdir(serverDir(dir, server)).catch(() => []))
     .map((name) => /^eve-online-static-data-(\d+)-jsonl\.zip$/.exec(name)?.[1])
     .filter((build) => build !== undefined)
     .map(Number);
