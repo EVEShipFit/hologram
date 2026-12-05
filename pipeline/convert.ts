@@ -14,6 +14,8 @@ export interface Hull {
   mesh: string;
   /** The file of the normal map of each part of the mesh, in order. */
   normalMaps: string[];
+  /** The file of the hull as the viewer shows it at rest. */
+  screenshot?: string;
 }
 
 export interface Converted {
@@ -36,11 +38,7 @@ export async function convert(
   progress: (name: string, error?: unknown) => void,
 ): Promise<Converted> {
   await mkdir(dir, { recursive: true });
-  const save = async (content: Buffer, extension: string) => {
-    const name = `${createHash("sha256").update(content).digest("hex").slice(0, 16)}.${extension}`;
-    await writeFile(join(dir, name), content);
-    return name;
-  };
+  const save = (content: Buffer, extension: string) => saveFile(dir, content, extension);
 
   const faces = await convertNebula(await open("res:/dx9/scene/fitting/fitting_cube.dds"));
   const nebula = await Promise.all(faces.map((face) => save(face, "webp")));
@@ -72,4 +70,11 @@ export async function convert(
     }
   }
   return { hulls, nebula, grid };
+}
+
+/** Writes a file to `dir`, named after a hash of its content; returns its name. */
+export async function saveFile(dir: string, content: Buffer, extension: string): Promise<string> {
+  const name = `${createHash("sha256").update(content).digest("hex").slice(0, 16)}.${extension}`;
+  await writeFile(join(dir, name), content);
+  return name;
 }

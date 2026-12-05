@@ -41,6 +41,11 @@ jobs:
         run: |
           npm ci
 
+      - name: Install Chromium
+        # For the screenshots of the hulls.
+        run: |
+          npx playwright install --with-deps chromium
+
       - name: Check generated code
         run: |
           npm run gen

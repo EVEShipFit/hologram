@@ -33,6 +33,8 @@ test("a ship has a mesh, with a normal map for each part", { skip }, () => {
   assertExists(ship.mesh);
   ship.normalMaps.forEach(assertExists);
 
+  if (ship.screenshot !== undefined) assertExists(ship.screenshot);
+
   const hull = unpackHull(new Uint8Array(gunzipSync(readFileSync(fileURLToPath(ship.mesh)))).buffer);
   assert.equal(hull.parts.length, ship.normalMaps.length);
 });

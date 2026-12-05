@@ -19,9 +19,13 @@ export class Camera {
   #target = [YAW, PITCH, Math.log(DISTANCE)] as const;
   #current = [YAW + 0.8, PITCH + 0.2, Math.log(FARTHEST)] as const;
 
-  /** `reach` is how far the ship reaches from its centre, in its size; the camera stays outside. */
-  constructor(reach: number) {
+  /**
+   * `reach` is how far the ship reaches from its centre, in its size; the camera stays outside. With `glide`, it comes
+   * in from afar; without, it starts where it should be.
+   */
+  constructor(reach: number, glide = true) {
     this.#nearest = Math.log(Math.max(NEAREST, reach * 1.1));
+    if (!glide) this.#current = this.#target;
   }
 
   rotate(yaw: number, pitch: number) {

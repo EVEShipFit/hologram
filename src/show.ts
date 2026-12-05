@@ -13,6 +13,11 @@ export interface ShowOptions {
    * down over it still scrolls the page.
    */
   controls?: HTMLElement | null;
+  /**
+   * Whether the camera glides in from afar, as in EVE; true by default. Without, the ship shows at rest at once, as on
+   * its screenshot, so it can take the place of the screenshot without a jump.
+   */
+  glide?: boolean;
 }
 
 /**
@@ -26,7 +31,7 @@ export async function showShip(
   canvas: HTMLCanvasElement,
   hologram: Hologram,
   typeId: number,
-  { signal, controls = canvas }: ShowOptions,
+  { signal, controls = canvas, glide = true }: ShowOptions,
 ): Promise<void> {
   signal.throwIfAborted();
   // EVE has no smooth edges here either.
@@ -51,7 +56,7 @@ export async function showShip(
     free();
     throw error;
   }
-  const camera = new Camera(files.hull.radius / files.hull.size);
+  const camera = new Camera(files.hull.radius / files.hull.size, glide);
   let frame: number | undefined;
   let last: number | undefined;
   const render = (now: number) => {

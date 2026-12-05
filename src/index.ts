@@ -18,6 +18,8 @@ export interface ShipFiles {
   mesh: string;
   /** The normal map of each part of the mesh, in order. */
   normalMaps: string[];
+  /** A picture of the ship as `showShip` shows it at rest, square; undefined when there is none. */
+  screenshot?: string;
 }
 
 /** What is behind every ship. */
@@ -27,6 +29,8 @@ export interface Backdrop {
   /** The grid below the ship. */
   grid: string;
 }
+
+const NONE = 0xffff;
 
 export class Hologram {
   readonly #raw: RawHologram;
@@ -58,9 +62,11 @@ export class Hologram {
     if (ship === undefined) return undefined;
 
     const hull = this.#raw.hulls(ship.hull())!;
+    const screenshot = hull.screenshot();
     return {
       mesh: this.#url(hull.mesh(), "hull"),
       normalMaps: Array.from({ length: hull.normalMapsLength() }, (_, i) => this.#url(hull.normalMaps(i)!, "webp")),
+      screenshot: screenshot === NONE ? undefined : this.#url(screenshot, "webp"),
     };
   }
 
