@@ -32,7 +32,11 @@ node pipeline/main.ts hulls      # read the mesh of every hull, and tell its siz
 node pipeline/main.ts build      # convert the hulls, and write them with hologram.dat to dist/
 ```
 
-`pipeline/` makes the files; `src/` is the npm package that reads them.
+`pipeline/` makes the files; `src/` is the npm package that reads and shows them.
+
+```bash
+npm run preview                  # look at the ships of dist/ in a browser
+```
 
 Without `--build <number>`, commands use the newest SDE in `sde/`; `download` fetches the latest.
 The client shares its build number with the SDE, so both are always of the same build.
@@ -77,6 +81,22 @@ const hologram = await loadHologram({ url: hologramUrl }, { baseUrl: `${import.m
 hologram.ship(587); // Rifter: { mesh, normalMaps }
 hologram.backdrop(); // { nebula, grid }
 ```
+
+To show a ship, as EVE does while you simulate a fit:
+
+```ts
+import { showShip } from "@eveshipfit/hologram";
+
+const controller = new AbortController();
+await showShip(canvas, hologram, 587, { signal: controller.signal });
+```
+
+It draws on the canvas with WebGL 2, kept square and as wide as the canvas is shown. Drag over it to rotate the ship, and scroll or pinch to zoom.
+Pass `controls` when another element lies over the canvas and should take the pointer instead.
+`showShip` rejects when the ship cannot show, like when the browser has no WebGL 2; show something else then.
+Abort the signal to stop, and show again on a new canvas when the browser loses the WebGL context.
+
+The look, the camera and the grid are measured on screenshots of EVE, so details might differ; the numbers that set them are in `src/shaders.ts`, `src/scene.ts`, `src/camera.ts` and `pipeline/backdrop.ts`.
 
 As the files never change under the same name, they can be cached forever.
 

@@ -37,6 +37,15 @@ test("a ship has a mesh, with a normal map for each part", { skip }, () => {
   assert.equal(hull.parts.length, ship.normalMaps.length);
 });
 
+test("every ship is listed, in order", { skip }, () => {
+  const typeIds = hologram.typeIds();
+  assert.ok(typeIds.includes(RIFTER));
+  assert.deepEqual(
+    typeIds,
+    typeIds.toSorted((a, b) => a - b),
+  );
+});
+
 test("a type that is no ship has no files", { skip }, () => {
   assert.equal(hologram.ship(DAMAGE_CONTROL_II), undefined);
 });

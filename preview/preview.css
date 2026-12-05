@@ -1,0 +1,30 @@
+:root {
+  background: #000;
+  color: #ccc;
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+header {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  padding: 16px;
+}
+
+main {
+  display: grid;
+  place-items: center;
+}
+
+canvas {
+  border-radius: 50%;
+  cursor: grab;
+  touch-action: pan-y;
+  width: var(--size, 512px);
+}
+
+#error {
+  color: #f66;
+}

@@ -3,6 +3,7 @@ import { ByteBuffer } from "flatbuffers";
 import { Hologram as RawHologram, type Ship } from "./generated/hologram.ts";
 
 export { unpackHull, type Hull } from "./hull.ts";
+export { showShip, type ShowOptions } from "./show.ts";
 
 export type Source = { url: string | URL } | { bytes: Uint8Array };
 
@@ -40,6 +41,11 @@ export class Hologram {
 
     const baseUrl = options.baseUrl.toString();
     this.#baseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  }
+
+  /** The type IDs of all ships, in order. */
+  typeIds(): number[] {
+    return Array.from({ length: this.#raw.shipsLength() }, (_, i) => this.#raw.ships(i)!.typeId());
   }
 
   /** The files of a ship, or undefined for a type that is no ship, or has no hull here. */

@@ -1,0 +1,90 @@
+const MEAN_SIZE = 128;
+
+export interface Program {
+  program: WebGLProgram;
+  uniform: (name: string) => WebGLUniformLocation | null;
+}
+
+export function createProgram(gl: WebGL2RenderingContext, [vertex, fragment]: readonly [string, string]): Program {
+  const program = gl.createProgram();
+  const attach = (type: GLenum, source: string) => {
+    const shader = gl.createShader(type)!;
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  };
+  attach(gl.VERTEX_SHADER, vertex);
+  attach(gl.FRAGMENT_SHADER, fragment);
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    throw new Error(`Cannot link a WebGL program: ${gl.getProgramInfoLog(program)}`);
+  }
+  return { program, uniform: (name) => gl.getUniformLocation(program, name) };
+}
+
+/** Takes one image, or the six of a cube. */
+export function createTexture(gl: WebGL2RenderingContext, images: ImageBitmap[]): WebGLTexture {
+  const cube = images.length === 6;
+  const target = cube ? gl.TEXTURE_CUBE_MAP : gl.TEXTURE_2D;
+  const texture = gl.createTexture();
+  gl.bindTexture(target, texture);
+  images.forEach((image, i) => {
+    const face = cube ? gl.TEXTURE_CUBE_MAP_POSITIVE_X + i : target;
+    gl.texImage2D(face, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+  });
+  gl.generateMipmap(target);
+  gl.texParameteri(target, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic");
+  if (anisotropic) gl.texParameteri(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  return texture;
+}
+
+/** Where to add up light, also brighter than white, before it shows. */
+export function createLightBuffer(gl: WebGL2RenderingContext) {
+  if (!gl.getExtension("EXT_color_buffer_float")) throw new Error("This browser cannot draw light brighter than white");
+  const framebuffer = gl.createFramebuffer();
+  const texture = gl.createTexture();
+  const depth = gl.createRenderbuffer();
+  let size = "";
+
+  // Its mean comes from mipmaps of a smaller copy: mipmaps of other sizes than powers of two skip pixels.
+  const meanFramebuffer = gl.createFramebuffer();
+  const mean = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, mean);
+  gl.texStorage2D(gl.TEXTURE_2D, Math.log2(MEAN_SIZE) + 1, gl.RGBA16F, MEAN_SIZE, MEAN_SIZE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, meanFramebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mean, 0);
+
+  return {
+    texture,
+    /** Its smallest level holds the mean light. */
+    mean,
+    /** Draws to it from now on, and clears it. */
+    bind() {
+      const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+      if (size !== `${width}x${height}`) {
+        size = `${width}x${height}`;
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+      }
+      gl.viewport(0, 0, width, height);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    },
+    /** Finds the mean light, and draws to the canvas from now on. */
+    measure() {
+      const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, meanFramebuffer);
+      gl.blitFramebuffer(0, 0, width, height, 0, 0, MEAN_SIZE, MEAN_SIZE, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+      gl.bindTexture(gl.TEXTURE_2D, mean);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+  };
+}
