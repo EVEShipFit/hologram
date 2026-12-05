@@ -63,10 +63,9 @@ export async function convert(
     try {
       const hull = readHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`));
       const packed = packHull(readMesh(await open(hull.geometryResFilePath), hull));
-      hulls.set(name, {
-        mesh: await save(packed.bytes, "hull"),
-        normalMaps: await Promise.all(packed.normalMaps.map(normalMap)),
-      });
+      // The normal maps first, so that a mesh is only written when all its files are.
+      const files = await Promise.all(packed.normalMaps.map(normalMap));
+      hulls.set(name, { mesh: await save(packed.bytes, "hull"), normalMaps: files });
       progress(name);
     } catch (error) {
       progress(name, error);

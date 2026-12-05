@@ -44,7 +44,8 @@ jobs:
       - name: Check generated code
         run: |
           npm run gen
-          git diff --exit-code
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
       - name: Check coding style
         run: |
@@ -85,6 +86,7 @@ jobs:
 
       - name: Check npm package
         run: |
+          set -o pipefail
           npm run build
           npm test
           npm pack --dry-run 2>&1 | tail -n 5
