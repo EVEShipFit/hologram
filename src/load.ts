@@ -10,7 +10,7 @@ export interface Files {
   grid: ImageBitmap;
 }
 
-/** Loads the files of a ship, and those behind it. */
+/** Loads the files of a ship or structure, and those behind it. */
 export async function loadFiles(hologram: Hologram, typeId: number, signal: AbortSignal): Promise<Files> {
   const ship = hologram.ship(typeId);
   if (ship === undefined) throw new Error(`No hologram for type ${typeId}`);

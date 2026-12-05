@@ -4,6 +4,9 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+/**
+ * A ship or a structure; the name is from when there were only ships.
+ */
 export class Ship {
   bb: flatbuffers.ByteBuffer|null = null;
   bb_pos = 0;

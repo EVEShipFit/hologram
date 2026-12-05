@@ -1,5 +1,5 @@
 /**
- * Shows one ship at rest, for `pipeline/screenshots.ts`: `?type=<type ID>&size=<pixels>`. Sets `data-ready` on the
+ * Shows one ship or structure at rest, for `pipeline/screenshots.ts`: `?type=<type ID>&size=<pixels>`. Sets `data-ready` on the
  * body once it shows, or `data-error` when it cannot.
  */
 

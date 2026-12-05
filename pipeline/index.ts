@@ -5,8 +5,8 @@ import type { Converted } from "./convert.ts";
 
 const NONE = 0xffff;
 
-/** Writes `hologram.dat`: which files each ship uses, and those behind it. */
-export function writeIndex({ hulls, nebula, grid }: Converted, ships: Map<number, string>): Uint8Array {
+/** Writes `hologram.dat`: which files each ship and structure uses, and those behind them. */
+export function writeIndex({ hulls, nebula, grid }: Converted, types: Map<number, string>): Uint8Array {
   const files: string[] = [];
   const fileIndex = new Map<string, number>();
   const indexOf = (name: string) => {
@@ -37,7 +37,7 @@ export function writeIndex({ hulls, nebula, grid }: Converted, ships: Map<number
   const filesOffset = builder.endVector();
 
   const hullIndex = new Map(hullNames.map((name, i) => [name, i]));
-  const sorted = [...ships].filter(([, hull]) => hullIndex.has(hull)).toSorted(([a], [b]) => a - b);
+  const sorted = [...types].filter(([, hull]) => hullIndex.has(hull)).toSorted(([a], [b]) => a - b);
   Hologram.startShipsVector(builder, sorted.length);
   for (const [typeId, hull] of sorted.toReversed()) Ship.createShip(builder, typeId, hullIndex.get(hull)!);
   const shipsOffset = builder.endVector();

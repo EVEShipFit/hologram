@@ -16,6 +16,7 @@ table Hull {
     screenshot: uint16 = 65535;
 }
 
+/// A ship or a structure; the name is from when there were only ships.
 struct Ship {
     type_id: int32;
     /// Index into Hologram.hulls.
@@ -27,10 +28,10 @@ table Hologram {
     hulls: [Hull];
     /// Sorted on type_id.
     ships: [Ship];
-    /// The faces of the cube of the nebula behind the ship, in the order of a
+    /// The faces of the cube of the nebula behind the hull, in the order of a
     /// cube map: +x, -x, +y, -y, +z, -z. Index into Hologram.files.
     nebula: [uint16];
-    /// The grid below the ship. Index into Hologram.files.
+    /// The grid below the hull. Index into Hologram.files.
     grid: uint16;
 }
 

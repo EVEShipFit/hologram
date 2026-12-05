@@ -65,7 +65,7 @@ shipsLength():number {
 }
 
 /**
- * The faces of the cube of the nebula behind the ship, in the order of a
+ * The faces of the cube of the nebula behind the hull, in the order of a
  * cube map: +x, -x, +y, -y, +z, -z. Index into Hologram.files.
  */
 nebula(index: number):number|null {
@@ -84,7 +84,7 @@ nebulaArray():Uint16Array|null {
 }
 
 /**
- * The grid below the ship. Index into Hologram.files.
+ * The grid below the hull. Index into Hologram.files.
  */
 grid():number {
   const offset = this.bb!.__offset(this.bb_pos, 12);

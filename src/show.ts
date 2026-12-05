@@ -5,27 +5,27 @@ import { loadFiles } from "./load.ts";
 import { createScene } from "./scene.ts";
 
 export interface ShowOptions {
-  /** Stops showing the ship. */
+  /** Stops showing it. */
   signal: AbortSignal;
   /**
-   * The element on which dragging rotates the ship, and scrolling or pinching zooms; the canvas by default. Pass
-   * another when an element lies over the canvas, or `null` for none. While the ship shows, a finger that goes up or
+   * The element on which dragging rotates it, and scrolling or pinching zooms; the canvas by default. Pass
+   * another when an element lies over the canvas, or `null` for none. While it shows, a finger that goes up or
    * down over it still scrolls the page.
    */
   controls?: HTMLElement | null;
   /**
-   * Whether the camera glides in from afar, as in EVE; true by default. Without, the ship shows at rest at once, as on
+   * Whether the camera glides in from afar, as in EVE; true by default. Without, it shows at rest at once, as on
    * its screenshot, so it can take the place of the screenshot without a jump.
    */
   glide?: boolean;
 }
 
 /**
- * Shows a ship on a canvas, until the signal aborts. Resolves once the ship shows; rejects when it cannot, like when
- * the browser has no WebGL 2, or the ship has no hologram.
+ * Shows a ship or a structure on a canvas, until the signal aborts. Resolves once it shows; rejects when it cannot,
+ * like when the browser has no WebGL 2, or the type has no hologram.
  *
  * The canvas is kept square, as wide as it is shown. Each call takes a canvas of its own: aborting frees its WebGL
- * context. When the browser loses the WebGL context, the ship stops showing; show it again on a new canvas.
+ * context. When the browser loses the WebGL context, it stops showing; show it again on a new canvas.
  */
 export async function showShip(
   canvas: HTMLCanvasElement,
