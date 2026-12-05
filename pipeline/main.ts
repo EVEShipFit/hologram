@@ -1,6 +1,6 @@
 /** The command line of the pipeline; run `node pipeline/main.ts` for its usage. */
 
-import { readdir, rm, stat, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -10,7 +10,7 @@ import { writeIndex } from "./index.ts";
 import { readMesh } from "./mesh.ts";
 import { loadIndex, openResources } from "./resources.ts";
 import { addScreenshots } from "./screenshots.ts";
-import { downloadSde, latestBuild, localBuild, readTables, shipHulls } from "./sde.ts";
+import { downloadSde, latestBuild, localBuild, readTables, shipHulls, type Server } from "./sde.ts";
 
 const USAGE = `Usage: node pipeline/main.ts [options] <command>
 
@@ -20,12 +20,15 @@ Commands:
   hulls      read the mesh of every hull, and tell its size
   build      convert the hulls, and what is behind them, to dist/hologram/, with an index in dist/hologram.dat;
              then take a screenshot of each hull, unless --no-screenshots
+  compare    tell whether the build in dist/ differs from the one in a directory; "compare <dir>"
 
 Options:
   --build <number>   the SDE and client build to use; defaults to the newest SDE in sde/, or else the latest
   --cache-dir <dir>  where the resource index and the client's files are kept (default: cache)
   --out-dir <dir>    where build writes to (default: dist)
   --sde-dir <dir>    where the SDE is kept (default: sde)
+  --server <name>    the server the SDE is from: tranquility or singularity (default: tranquility); those of
+                     Singularity are kept in sde/singularity/
 `;
 
 const { values, positionals } = parseArgs({
@@ -37,11 +40,16 @@ const { values, positionals } = parseArgs({
     "out-dir": { type: "string", default: "dist" },
     screenshots: { type: "boolean", default: true },
     "sde-dir": { type: "string", default: "sde" },
+    server: { type: "string", default: "tranquility" },
   },
 });
 const cacheDir = values["cache-dir"];
 const sdeDir = values["sde-dir"];
 const outDir = values["out-dir"];
+if (values.server !== "tranquility" && values.server !== "singularity") {
+  throw new Error(`--server takes tranquility or singularity, not ${values.server}`);
+}
+const server: Server = values.server;
 
 async function pickBuild(latest: boolean): Promise<number> {
   if (values.build !== undefined) {
@@ -49,30 +57,30 @@ async function pickBuild(latest: boolean): Promise<number> {
     return Number(values.build);
   }
   if (!latest) {
-    const local = await localBuild(sdeDir);
+    const local = await localBuild(sdeDir, server);
     if (local !== undefined) return local;
   }
-  return latestBuild();
+  return latestBuild(server);
 }
 
 switch (positionals[0]) {
   case "download": {
     const build = await pickBuild(true);
-    await downloadSde(sdeDir, build);
+    await downloadSde(sdeDir, server, build);
     const index = await loadIndex(cacheDir, build);
     console.log(`Build ${build}: ${index.size} files in the client`);
     break;
   }
   case "ships": {
     const build = await pickBuild(false);
-    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, build)));
+    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
     for (const [typeId, hull] of hulls) console.log(`${typeId}\t${hull}`);
     console.log(`Build ${build}: ${hulls.size} ships, ${new Set(hulls.values()).size} hulls`);
     break;
   }
   case "hulls": {
     const build = await pickBuild(false);
-    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, build)));
+    const hulls = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
     const open = openResources(cacheDir, await loadIndex(cacheDir, build));
     const names = [...new Set(hulls.values())];
     const width = String(names.length).length;
@@ -99,7 +107,7 @@ switch (positionals[0]) {
   }
   case "build": {
     const build = await pickBuild(false);
-    const ships = shipHulls(await readTables(await downloadSde(sdeDir, build)));
+    const ships = shipHulls(await readTables(await downloadSde(sdeDir, server, build)));
     const open = openResources(cacheDir, await loadIndex(cacheDir, build));
     const names = [...new Set(ships.values())];
     const width = String(names.length).length;
@@ -149,6 +157,17 @@ switch (positionals[0]) {
       console.error(`${failedScreenshots} hulls have no screenshot`);
       process.exitCode = 1;
     }
+    break;
+  }
+  case "compare": {
+    const previous = positionals[1];
+    if (previous === undefined) throw new Error("compare needs the directory of an earlier build");
+    // Files are named after a hash of their content, so a changed file changes hologram.dat too.
+    const [before, now] = await Promise.all([
+      readFile(join(previous, "hologram.dat")),
+      readFile(join(outDir, "hologram.dat")),
+    ]);
+    console.log(before.equals(now) ? "unchanged" : "changed");
     break;
   }
   default:

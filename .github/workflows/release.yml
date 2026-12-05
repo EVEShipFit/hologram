@@ -1,0 +1,328 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Server to take the SDE from
+        type: choice
+        options:
+          - tranquility
+          - singularity
+        default: tranquility
+  release:
+    types:
+      - published
+
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Scheduled build
+    # A release made by hand skips this; it is published as-is.
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main' && inputs.server != 'singularity'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Node toolchain
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Install npm packages
+        run: |
+          npm ci
+
+      - name: Install Chromium
+        # For the screenshots of the hulls.
+        run: |
+          npx playwright install --with-deps chromium
+
+      # The client's files and the screenshots are kept between runs, so only new ones are fetched and taken.
+      - name: Restore cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache
+          key: hologram-cache-${{ github.run_id }}
+          restore-keys: |
+            hologram-cache-
+
+      - name: Build hulls
+        id: build
+        run: |
+          BUILD=$(curl -sSfL https://developers.eveonline.com/static-data/tranquility/latest.jsonl | jq -r 'select(._key == "sde") | .buildNumber')
+          echo "SDE build: ${BUILD}"
+
+          node pipeline/main.ts build --build "${BUILD}"
+          echo "build=${BUILD}" >> "${GITHUB_OUTPUT}"
+
+      - name: Save cache
+        # Also when a hull fails, so the files fetched so far are kept.
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v6
+        with:
+          path: cache
+          key: hologram-cache-${{ github.run_id }}
+
+      - name: Compare with latest release
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PREVIOUS=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "${PREVIOUS}" ]; then
+            echo "No release yet"
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          echo "Latest release: ${PREVIOUS}"
+          echo "previous=${PREVIOUS}" >> "${GITHUB_OUTPUT}"
+
+          gh release download "${PREVIOUS}" --pattern 'hologram.dat' --dir previous
+          RESULT=$(node pipeline/main.ts compare previous)
+          echo "Result: ${RESULT}"
+
+          if [ "${RESULT}" = "changed" ]; then
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Create release
+        id: release
+        if: steps.compare.outputs.changed == 'true'
+        # Tags are v<major>.<SDE build>.<n>; n counts releases of the same SDE build.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ steps.compare.outputs.previous }}
+          BUILD: ${{ steps.build.outputs.build }}
+        run: |
+          MAJOR=1
+          N=0
+          if [ -n "${PREVIOUS}" ]; then
+            MAJOR=$(echo "${PREVIOUS}" | cut -b2- | cut -d. -f1)
+            if [ "$(echo "${PREVIOUS}" | cut -d. -f2)" = "${BUILD}" ]; then
+              N=$(( $(echo "${PREVIOUS}" | cut -d. -f3) + 1 ))
+            fi
+          fi
+          TAG="v${MAJOR}.${BUILD}.${N}"
+          echo "Release: ${TAG}"
+
+          NOTES=$(printf "## What's Changed\n* Update to SDE build %s" "${BUILD}")
+
+          COMMITS=0
+          if [ -n "${PREVIOUS}" ]; then
+            COMMITS=$(gh api "repos/${GITHUB_REPOSITORY}/compare/${PREVIOUS}...${GITHUB_SHA}" --jq '.commits | length')
+          fi
+
+          # Without commits of our own, --generate-notes reaches past the previous
+          # release and repeats its changelog; ask for the notes ourselves instead,
+          # and fold them into the list above so both cases read the same.
+          if [ "${COMMITS}" != "0" ]; then
+            ARGS=(-f tag_name="${TAG}" -f target_commitish="${GITHUB_SHA}")
+            if [ -n "${PREVIOUS}" ]; then
+              ARGS+=(-f previous_tag_name="${PREVIOUS}")
+            fi
+            GENERATED=$(gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" "${ARGS[@]}" \
+              --jq .body | sed "0,/^## What.s Changed$/d")
+            NOTES=$(printf "%s\n%s" "${NOTES}" "${GENERATED}")
+          fi
+
+          # With hologram.dat, so the next run can compare with it, also when publishing fails.
+          gh release create "${TAG}" dist/hologram.dat --target "${GITHUB_SHA}" --title "${TAG}" --notes "${NOTES}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+
+  publish:
+    name: Publish to NPM
+    needs: check
+    if: ${{ !cancelled() && !failure() && (github.event_name == 'release' || needs.check.outputs.tag != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      id-token: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    env:
+      TAG: ${{ needs.check.outputs.tag || github.ref_name }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - name: Install Node toolchain
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+
+      - name: Set version
+        id: version
+        # Tags are v<major>.<SDE build>.<n>, so a release always builds the SDE it names.
+        run: |
+          VERSION=$(echo "${TAG}" | cut -b2-)
+          BUILD=$(echo "${VERSION}" | cut -d. -f2)
+          echo "Version: ${VERSION}"
+          echo "SDE build: ${BUILD}"
+
+          npm version --no-git-tag-version "${VERSION}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "build=${BUILD}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install npm packages
+        run: |
+          npm ci
+
+      - name: Install Chromium
+        run: |
+          npx playwright install --with-deps chromium
+
+      - name: Restore cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache
+          key: hologram-cache-${{ github.run_id }}
+          restore-keys: |
+            hologram-cache-
+
+      - name: Build hulls
+        run: |
+          node pipeline/main.ts build --build ${{ steps.version.outputs.build }}
+
+      - name: Build npm package
+        run: |
+          npm run build
+          npm test
+
+      - name: Upload to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${TAG}" dist/hologram.dat --clobber
+
+      - name: Publish to NPM
+        run: |
+          if [ -n "$(npm view @eveshipfit/hologram@${{ steps.version.outputs.version }} version 2>/dev/null)" ]; then
+            echo "Already published"
+            exit 0
+          fi
+          npm publish
+
+  rebuild:
+    name: Rebuild eveship.fit
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Wait for NPM
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          for _ in $(seq 30); do
+            if curl -sSf -H 'Accept: application/vnd.npm.install-v1+json' https://registry.npmjs.org/@eveshipfit/hologram \
+                | jq -e --arg v "${VERSION}" '.versions[$v]' > /dev/null; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::@eveshipfit/hologram@${VERSION} did not show up on NPM"
+          exit 1
+
+      - name: Create token for eveship.fit
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.DISPATCH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DISPATCH_APP_PRIVATE_KEY }}
+          owner: EVEShipFit
+          repositories: eveship.fit
+          permission-actions: write
+
+      - name: Rebuild eveship.fit
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          gh workflow run ci.yml --repo EVEShipFit/eveship.fit --ref main
+          gh workflow run production.yml --repo EVEShipFit/eveship.fit
+
+  singularity:
+    name: Singularity preview
+    # Only on npm, under its own tag; a GitHub release would become the latest release.
+    if: inputs.server == 'singularity' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Node toolchain
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          registry-url: https://registry.npmjs.org
+
+      - name: Set version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # v<major>.<SDE build>.0-singularity.<run>, below the release of the same build.
+        run: |
+          BUILD=$(curl -sSfL https://developers.eveonline.com/static-data/singularity/latest.jsonl | jq -r 'select(._key == "sde") | .buildNumber')
+          # As the first version on npm, it would become the latest too.
+          if ! LATEST=$(gh release view --json tagName --jq .tagName); then
+            echo "::error::Release a build of Tranquility first"
+            exit 1
+          fi
+          MAJOR=$(echo "${LATEST}" | cut -b2- | cut -d. -f1)
+          VERSION="${MAJOR}.${BUILD}.0-singularity.${GITHUB_RUN_NUMBER}"
+          echo "Version: ${VERSION}"
+
+          npm version --no-git-tag-version "${VERSION}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "build=${BUILD}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install npm packages
+        run: |
+          npm ci
+
+      - name: Install Chromium
+        run: |
+          npx playwright install --with-deps chromium
+
+      - name: Restore cache
+        uses: actions/cache/restore@v6
+        with:
+          path: cache
+          key: hologram-cache-${{ github.run_id }}
+          restore-keys: |
+            hologram-cache-
+
+      - name: Build hulls
+        run: |
+          node pipeline/main.ts build --server singularity --build ${{ steps.version.outputs.build }}
+
+      - name: Build npm package
+        run: |
+          npm run build
+          npm test
+
+      - name: Publish to NPM
+        run: npm publish --tag singularity

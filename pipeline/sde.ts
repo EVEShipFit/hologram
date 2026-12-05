@@ -6,37 +6,42 @@ import { promisify } from "node:util";
 import { writeAtomic } from "./atomic.ts";
 import { get } from "./fetch.ts";
 
-const LATEST = "https://developers.eveonline.com/static-data/tranquility/latest.jsonl";
-const DOWNLOAD = "https://developers.eveonline.com/static-data/tranquility/eve-online-static-data-%d-jsonl.zip";
+const STATIC_DATA = "https://developers.eveonline.com/static-data";
+
+export type Server = "tranquility" | "singularity";
 const SHIPS = 6;
 
-/** The build number of the SDE currently on Tranquility; the client shares it. */
-export async function latestBuild(): Promise<number> {
-  for (const line of (await get(LATEST)).toString().split("\n")) {
+/** The build number of the SDE currently on a server; the client shares it. */
+export async function latestBuild(server: Server): Promise<number> {
+  const latest = `${STATIC_DATA}/${server}/latest.jsonl`;
+  for (const line of (await get(latest)).toString().split("\n")) {
     if (line.trim() === "") continue;
     const record = JSON.parse(line) as { _key: string; buildNumber: number };
     if (record._key === "sde") return record.buildNumber;
   }
-  throw new Error(`${LATEST}: no record with key 'sde'`);
+  throw new Error(`${latest}: no record with key 'sde'`);
 }
 
 const fileName = (build: number) => `eve-online-static-data-${build}-jsonl.zip`;
 
+/** Those of Singularity are kept apart, so they are not taken for the newest of Tranquility. */
+const serverDir = (dir: string, server: Server) => (server === "tranquility" ? dir : join(dir, server));
+
 /** Fetches the SDE of a build into `dir`, unless it is there already, and returns its path. */
-export async function downloadSde(dir: string, build: number): Promise<string> {
-  const file = join(dir, fileName(build));
+export async function downloadSde(dir: string, server: Server, build: number): Promise<string> {
+  const file = join(serverDir(dir, server), fileName(build));
   try {
     await access(file);
   } catch {
     // It is about 100 MB.
-    await writeAtomic(file, await get(DOWNLOAD.replace("%d", String(build)), 30 * 60_000));
+    await writeAtomic(file, await get(`${STATIC_DATA}/${server}/${fileName(build)}`, 30 * 60_000));
   }
   return file;
 }
 
 /** The build number of the newest SDE in `dir`, or undefined when there is none. */
-export async function localBuild(dir: string): Promise<number | undefined> {
-  const builds = (await readdir(dir).catch(() => []))
+export async function localBuild(dir: string, server: Server): Promise<number | undefined> {
+  const builds = (await readdir(serverDir(dir, server)).catch(() => []))
     .map((name) => /^eve-online-static-data-(\d+)-jsonl\.zip$/.exec(name)?.[1])
     .filter((build) => build !== undefined)
     .map(Number);
