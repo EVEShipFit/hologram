@@ -20,6 +20,7 @@ A typical ship is under 100 KB.
 
 - Node 24 or later
 - unzip
+- flatc, to change the schema
 
 ## Usage
 
@@ -28,13 +29,56 @@ npm ci
 node pipeline/main.ts download   # fetch the latest SDE into sde/, and the client's resource index into cache/
 node pipeline/main.ts ships      # list the hull of every ship
 node pipeline/main.ts hulls      # read the mesh of every hull, and tell its size
+node pipeline/main.ts build      # convert the hulls, and write them with hologram.dat to dist/
 ```
+
+`pipeline/` makes the files; `src/` is the npm package that reads them.
 
 Without `--build <number>`, commands use the newest SDE in `sde/`; `download` fetches the latest.
 The client shares its build number with the SDE, so both are always of the same build.
 
 The client's files are kept in `cache/`, under a name that changes with their content, so a next run only fetches what changed in EVE.
 The first run fetches about 360 MB.
+
+## Output
+
+`build` writes to `dist/`:
+
+- `hologram/`, the files. A file is named after a hash of its content, so it keeps its name while it does not change, and a mesh that several hulls share is there once.
+  - `.hull`, a mesh, gzipped; `unpackHull` reads it.
+  - `.webp`, a normal map of a part of a mesh, a face of the nebula behind the ships, or the grid below them.
+- `hologram.dat`, a flatbuffer, described in [specs/](specs/hologram.fbs), which tells which files every ship uses.
+
+## npm
+
+```sh
+npm install @eveshipfit/hologram
+```
+
+The package ships `dist/hologram.dat`, the `dist/hologram/` folder and a loader.
+Serve the folder with your site, and load `hologram.dat` like the SDE.
+With Vite and [vite-plugin-static-copy](https://github.com/sapphi-red/vite-plugin-static-copy):
+
+```js
+// vite.config.js
+viteStaticCopy({
+  targets: [
+    { src: "node_modules/@eveshipfit/hologram/dist/hologram/*", dest: "hologram", rename: { stripBase: true } },
+  ],
+});
+```
+
+```ts
+import hologramUrl from "@eveshipfit/hologram/dist/hologram.dat?url";
+import { loadHologram } from "@eveshipfit/hologram";
+
+const hologram = await loadHologram({ url: hologramUrl }, { baseUrl: `${import.meta.env.BASE_URL}hologram/` });
+
+hologram.ship(587); // Rifter: { mesh, normalMaps }
+hologram.backdrop(); // { nebula, grid }
+```
+
+As the files never change under the same name, they can be cached forever.
 
 ## Credits
 
@@ -43,6 +87,7 @@ The meshes and textures come from EVE. The readers of the client's files build o
 - [carbonengine/trinity](https://github.com/carbonengine/trinity) and [carbonengine/blue](https://github.com/carbonengine/blue) (MIT): `.black` files.
 - [carbonenginejs/runtime](https://github.com/carbonenginejs/runtime) (MIT): the description of BitKnit2.
 - [Arbos/nwn2mdk](https://github.com/Arbos/nwn2mdk) and [berenm/xoreos-tools](https://github.com/berenm/xoreos-tools) (Boost): Oodle1.
+- [iOrange/bcdec](https://github.com/iOrange/bcdec) (MIT or Unlicense): BC6H.
 
 ## License
 

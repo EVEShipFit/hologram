@@ -30,9 +30,22 @@ jobs:
         with:
           node-version: lts/*
 
+      - name: Install flatc
+        # Keep in sync with the version of the flatbuffers npm package.
+        run: |
+          curl -sSfL -o /tmp/flatc.zip https://github.com/google/flatbuffers/releases/download/v25.2.10/Linux.flatc.binary.g++-13.zip
+          sudo unzip -o /tmp/flatc.zip -d /usr/local/bin
+          flatc --version
+
       - name: Install npm packages
         run: |
           npm ci
+
+      - name: Check generated code
+        run: |
+          npm run gen
+          git status --porcelain
+          test -z "$(git status --porcelain)"
 
       - name: Check coding style
         run: |
@@ -59,9 +72,9 @@ jobs:
           restore-keys: |
             hologram-cache-
 
-      - name: Read the hulls
+      - name: Build hulls
         run: |
-          node pipeline/main.ts hulls
+          node pipeline/main.ts build
 
       - name: Save cache
         # Also when a hull cannot be read, so the files fetched so far are kept.
@@ -70,3 +83,10 @@ jobs:
         with:
           path: cache
           key: hologram-cache-${{ github.run_id }}
+
+      - name: Check npm package
+        run: |
+          set -o pipefail
+          npm run build
+          npm test
+          npm pack --dry-run 2>&1 | tail -n 5
