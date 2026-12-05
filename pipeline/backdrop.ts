@@ -15,6 +15,16 @@ export function convertNebula(dds: Buffer): Promise<Buffer[]> {
 
 function convertFace(blocks: Buffer): Promise<Buffer> {
   const pixels = Buffer.alloc(NEBULA_SIZE ** 2 * 3);
+  // A block has half floats, so few lights come up again and again.
+  const exposed = new Map<number, number>();
+  const expose = (light: number) => {
+    let value = exposed.get(light);
+    if (value === undefined) {
+      value = exposeLight(light);
+      exposed.set(light, value);
+    }
+    return value;
+  };
   let offset = 0;
   for (let y = 0; y < NEBULA_SIZE; y += 4) {
     for (let x = 0; x < NEBULA_SIZE; x += 4, offset += 16) {
@@ -32,7 +42,7 @@ function convertFace(blocks: Buffer): Promise<Buffer> {
 }
 
 /** To sRGB, with the soft shoulder of `src/shaders.ts`; as bright as measured on screenshots of EVE, so details might differ. */
-function expose(light: number) {
+function exposeLight(light: number) {
   const exposed = 1.5 * light;
   const srgb = exposed < 0.0031308 ? exposed * 12.92 : 1.055 * exposed ** (1 / 2.4) - 0.055;
   return Math.round(255 * (1 - Math.exp(-(srgb ** SHOULDER))) ** (1 / SHOULDER));

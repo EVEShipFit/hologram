@@ -26,13 +26,18 @@ export async function convertNormalMap(dds: Buffer): Promise<Buffer> {
   }
 
   const pixels = Buffer.alloc(width * height * 3, 255);
+  const palette = new Uint8Array(8);
   for (let y = 0; y < height; y += 4) {
     for (let x = 0; x < width; x += 4) {
       for (let channel = 0; channel < 2; channel++, offset += 8) {
-        const values = blockValues(dds.subarray(offset, offset + 8));
-        values.forEach((value, i) => {
-          pixels[((y + (i >> 2)) * width + x + (i % 4)) * 3 + channel] = value;
-        });
+        blockPalette(dds[offset]!, dds[offset + 1]!, palette);
+        // 3 bits a pixel: those of the first 8 pixels in one number, those of the last 8 in another.
+        const first = dds[offset + 2]! | (dds[offset + 3]! << 8) | (dds[offset + 4]! << 16);
+        const last = dds[offset + 5]! | (dds[offset + 6]! << 8) | (dds[offset + 7]! << 16);
+        for (let i = 0; i < 16; i++) {
+          const index = i < 8 ? (first >> (3 * i)) & 7 : (last >> (3 * (i - 8))) & 7;
+          pixels[((y + (i >> 2)) * width + x + (i & 3)) * 3 + channel] = palette[index]!;
+        }
       }
     }
   }
@@ -41,12 +46,17 @@ export async function convertNormalMap(dds: Buffer): Promise<Buffer> {
     .toBuffer();
 }
 
-/** The 4 by 4 pixels of a channel: two values, and for each pixel 3 bits of which mix of them it is. */
-function blockValues(block: Buffer): number[] {
-  const [a, b] = block as unknown as [number, number];
-  const mix = (steps: number) =>
-    Array.from({ length: steps - 1 }, (_, i) => ((steps - 1 - i) * a + (i + 1) * b) / steps);
-  const palette = a > b ? [a, b, ...mix(7)] : [a, b, ...mix(5), 0, 255];
-  const bits = block.readUIntLE(2, 6);
-  return Array.from({ length: 16 }, (_, i) => palette[Math.floor(bits / 8 ** i) % 8]!);
+/**
+ * The values a block of a channel mixes from its two, `a` and `b`; each of its 4 by 4 pixels has 3 bits of which it is.
+ * A mix is rounded down, as storing it in bytes does.
+ */
+function blockPalette(a: number, b: number, palette: Uint8Array) {
+  palette[0] = a;
+  palette[1] = b;
+  const steps = a > b ? 7 : 5;
+  for (let i = 0; i < steps - 1; i++) palette[2 + i] = ((steps - 1 - i) * a + (i + 1) * b) / steps;
+  if (steps === 5) {
+    palette[6] = 0;
+    palette[7] = 255;
+  }
 }

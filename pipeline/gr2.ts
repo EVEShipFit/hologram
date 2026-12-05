@@ -103,40 +103,46 @@ export function readGr2(file: Buffer): Struct {
     return result;
   };
 
-  const struct = (type: Type, at: Pointer): Struct => ({
+  const struct = (type: Type, section: number, offset: number): Struct => ({
     get(name) {
       const member = type.members.get(name);
-      return member && read(member, { ...at, offset: at.offset + member.offset });
+      return member && read(member, section, offset + member.offset);
     },
   });
 
-  const array = (type: Type, count: number, first: Pointer | undefined) =>
-    Array.from({ length: count }, (_, i) =>
-      struct(type, { section: first!.section, offset: first!.offset + i * type.size }),
-    );
+  const array = (type: Type, count: number, first: Pointer | undefined) => {
+    const structs: Struct[] = [];
+    for (let i = 0; i < count; i++) structs.push(struct(type, first!.section, first!.offset + i * type.size));
+    return structs;
+  };
 
-  const read = ({ type, of, width }: Member, at: Pointer): unknown => {
-    const { bytes } = sections[at.section]!;
-    const after = (size: number) => ({ ...at, offset: at.offset + size });
+  const read = ({ type, of, width }: Member, section: number, offset: number): unknown => {
+    const { bytes } = sections[section]!;
     const number = numbers[type];
     if (number !== undefined) {
-      return Array.from({ length: width }, (_, i) => number[1](bytes, at.offset + i * number[0]));
+      const [size, readNumber] = number;
+      const values: number[] = [];
+      for (let i = 0; i < width; i++) values.push(readNumber(bytes, offset + i * size));
+      return values;
     }
+    const at = { section, offset };
+    const after = (size: number) => ({ section, offset: offset + size });
     const pointer = target(at);
     switch (type) {
       case INLINE:
-        return struct(typeAt(of!), at);
+        return struct(typeAt(of!), section, offset);
       case REFERENCE:
-        return pointer && struct(typeAt(of!), pointer);
+        return pointer && struct(typeAt(of!), pointer.section, pointer.offset);
       case STRING:
         return pointer && string(pointer);
       case ARRAY:
         return array(typeAt(of!), bytes.readUInt32LE(at.offset), target(after(4)));
       case ARRAY_OF_REFERENCES: {
         const first = target(after(4));
-        return Array.from({ length: bytes.readUInt32LE(at.offset) }, (_, i) =>
-          struct(typeAt(of!), target({ section: first!.section, offset: first!.offset + i * pointerSize })!),
-        );
+        return Array.from({ length: bytes.readUInt32LE(offset) }, (_, i) => {
+          const element = target({ section: first!.section, offset: first!.offset + i * pointerSize })!;
+          return struct(typeAt(of!), element.section, element.offset);
+        });
       }
       case VARIANT_ARRAY:
         return (
@@ -148,7 +154,8 @@ export function readGr2(file: Buffer): Struct {
   };
 
   const root = (offset: number) => ({ section: file.readUInt32LE(offset), offset: file.readUInt32LE(offset + 4) });
-  return struct(typeAt(root(52)), root(60));
+  const start = root(60);
+  return struct(typeAt(root(52)), start.section, start.offset);
 }
 
 function readSections(file: Buffer): Section[] {

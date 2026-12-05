@@ -40,30 +40,52 @@ const weights = {
   4: [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64],
 };
 
+interface Field {
+  channel: number;
+  endpoint: number;
+  first: number;
+  count: number;
+}
+
+/** The fields of each mode, and how many bits the first endpoint has, and the others, per channel. */
+const layouts = new Map(
+  Object.entries(modes).map(([mode, layout]) => {
+    const fields: Field[] = [];
+    const sizes = [0, 1].map(() => [0, 0, 0]);
+    for (const field of layout.split(" ")) {
+      const channel = "rgb".indexOf(field[0]!);
+      const endpoint = Number(field[1]);
+      const [first = 0, last = first] = field.slice(3).split("-").map(Number);
+      fields.push({ channel, endpoint, first, count: last - first + 1 });
+      sizes[Math.min(endpoint, 1)]![channel] = Math.max(sizes[Math.min(endpoint, 1)]![channel]!, last + 1);
+    }
+    return [Number(mode), { fields, sizes, split: layout.includes("r2") }];
+  }),
+);
+
 /** The red, green and blue of the 4 by 4 pixels of a signed block. */
 export function decodeBlock(block: Buffer): number[][] {
-  const data = block.readBigUInt64LE(0) | (block.readBigUInt64LE(8) << 64n);
-  let offset = 0n;
+  const words = [0, 4, 8, 12].map((offset) => block.readUInt32LE(offset));
+  let offset = 0;
+  // No field has more than 16 bits.
   const bits = (count: number) => {
-    const value = Number((data >> offset) & ((1n << BigInt(count)) - 1n));
-    offset += BigInt(count);
-    return value;
+    const word = offset >>> 5;
+    const shift = offset & 31;
+    let value = words[word]! >>> shift;
+    if (shift + count > 32) value |= words[word + 1]! << (32 - shift);
+    offset += count;
+    return value & ((1 << count) - 1);
   };
 
   let mode = bits(2);
   if (mode > 1) mode |= bits(3) << 2;
-  const layout = modes[mode];
+  const layout = layouts.get(mode);
   if (layout === undefined) return Array.from({ length: 16 }, () => [0, 0, 0]);
 
   const endpoints = [0, 1, 2, 3].map(() => [0, 0, 0]);
-  const sizes = [0, 1, 2, 3].map(() => [0, 0, 0]);
-  for (const field of layout.split(" ")) {
-    const channel = "rgb".indexOf(field[0]!);
-    const endpoint = Number(field[1]);
-    const [first = 0, last = first] = field.slice(3).split("-").map(Number);
-    endpoints[endpoint]![channel]! |= bits(last - first + 1) << first;
-    sizes[Math.min(endpoint, 1)]![channel] = Math.max(sizes[Math.min(endpoint, 1)]![channel]!, last + 1);
-  }
+  const { sizes, split } = layout;
+  for (const { channel, endpoint, first, count } of layout.fields)
+    endpoints[endpoint]![channel]! |= bits(count) << first;
   const whole = sizes[0]![0]!;
   const ends = endpoints.map((endpoint, i) =>
     endpoint.map((value, channel) => {
@@ -74,7 +96,6 @@ export function decodeBlock(block: Buffer): number[][] {
     }),
   );
 
-  const split = layout.includes("r2");
   const region = split ? bits(5) : 0;
   const indexBits = split ? 3 : 4;
   return Array.from({ length: 16 }, (_, pixel) => {
