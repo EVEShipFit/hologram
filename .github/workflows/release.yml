@@ -45,10 +45,11 @@ jobs:
         run: |
           npm ci
 
-      - name: Install Chromium
-        # For the screenshots of the hulls.
+      - name: Install Chromium and lavapipe
+        # For the screenshots of the hulls; lavapipe, from Mesa, draws them on the CPU.
         run: |
           npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
       # The client's files and the screenshots are kept between runs, so only new ones are fetched and taken.
       - name: Restore cache
@@ -185,9 +186,10 @@ jobs:
         run: |
           npm ci
 
-      - name: Install Chromium
+      - name: Install Chromium and lavapipe
         run: |
           npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
       - name: Restore cache
         uses: actions/cache/restore@v6
@@ -303,9 +305,10 @@ jobs:
         run: |
           npm ci
 
-      - name: Install Chromium
+      - name: Install Chromium and lavapipe
         run: |
           npx playwright install --with-deps chromium
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
 
       - name: Restore cache
         uses: actions/cache/restore@v6
