@@ -62,15 +62,20 @@ switch (positionals[0]) {
     const build = await pickBuild(false);
     const hulls = shipHulls(await readTables(await downloadSde(sdeDir, build)));
     const open = openResources(cacheDir, await loadIndex(cacheDir, build));
+    const names = [...new Set(hulls.values())];
+    const width = String(names.length).length;
     let failed = 0;
-    for (const name of new Set(hulls.values())) {
+    for (const [i, name] of names.entries()) {
+      const progress = `[${String(i + 1).padStart(width)}/${names.length}]`;
       try {
         const hull = readHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`));
         const mesh = readMesh(await open(hull.geometryResFilePath), hull);
         const triangles = [...mesh.parts.values()].reduce((sum, part) => sum + part.length, 0);
-        console.log(`${name}\t${mesh.vertices.length} vertices\t${triangles} triangles\t${mesh.parts.size} parts`);
+        console.log(
+          `${progress} ${name}\t${mesh.vertices.length} vertices\t${triangles} triangles\t${mesh.parts.size} parts`,
+        );
       } catch (error) {
-        console.error(`${name}:`, error);
+        console.error(`${progress} ${name}:`, error);
         failed++;
       }
     }
