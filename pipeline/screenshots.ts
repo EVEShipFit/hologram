@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { glob, readFile } from "node:fs/promises";
+import { glob, readdir, readFile, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -12,7 +12,8 @@ import { saveFile, type Converted } from "./convert.ts";
 
 /** In pixels; large enough for the fitting wheel at its largest. */
 export const SCREENSHOT_SIZE = 1024;
-const QUALITY = 85;
+const WEBP = { quality: 85, effort: 6 };
+const CHROMIUM_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
 export interface Job {
   /** Any ship of the hull. */
@@ -35,49 +36,64 @@ export async function takeScreenshots(
     logLevel: "warn",
     server: { port: 0, strictPort: false },
   });
-  await server.listen();
-  const browser = await chromium.launch({
-    args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
-  });
   try {
+    await server.listen();
     const url = server.resolvedUrls!.local[0]!;
-    const context = await browser.newContext({
-      viewport: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE },
-      deviceScaleFactor: 1,
-    });
-
-    const queue = [...jobs];
-    const work = async () => {
-      const page = await context.newPage();
-      for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
+    const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+    try {
+      const context = await browser.newContext({
+        viewport: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE },
+        deviceScaleFactor: 1,
+      });
+      const take = async (job: Job) => {
+        // A page of its own, so one that crashes takes no other screenshot with it.
+        const page = await context.newPage();
         try {
           await page.goto(`${url}screenshot.html?type=${job.typeId}&size=${SCREENSHOT_SIZE}`);
           await page.waitForSelector("body[data-ready], body[data-error]", { state: "attached", timeout: 60_000 });
           const error = await page.locator("body").getAttribute("data-error");
           if (error !== null) throw new Error(error);
-          const png = await page.locator("canvas").screenshot();
-          await done(job, await sharp(png).webp({ quality: QUALITY, effort: 6 }).toBuffer());
-        } catch (error) {
-          await done(job, error instanceof Error ? error : new Error(String(error)));
+          return await sharp(await page.locator("canvas").screenshot())
+            .webp(WEBP)
+            .toBuffer();
+        } finally {
+          await page.close();
         }
-      }
-      await page.close();
-    };
-    // Each page draws on a CPU of its own.
-    await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
+      };
+
+      const queue = [...jobs];
+      const work = async () => {
+        for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
+          let result: Buffer | Error;
+          try {
+            result = await take(job);
+          } catch (error) {
+            result = error instanceof Error ? error : new Error(String(error));
+          }
+          await done(job, result);
+        }
+      };
+      // Each page draws on a CPU of its own.
+      await Promise.allSettled(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
+    } finally {
+      await browser.close();
+    }
   } finally {
-    await browser.close();
     await server.close();
   }
+}
+
+async function version(name: string): Promise<string> {
+  return (JSON.parse(await readFile(`node_modules/${name}/package.json`, "utf8")) as { version: string }).version;
 }
 
 /** What the screenshots look like depends on; when any of these change, they are taken again. */
 async function viewerHash(): Promise<string> {
   const hash = createHash("sha256");
-  const { version } = JSON.parse(await readFile("node_modules/playwright/package.json", "utf8")) as { version: string };
-  hash.update(`${SCREENSHOT_SIZE} ${QUALITY} ${version}\n`);
+  hash.update(`playwright ${await version("playwright")} sharp ${await version("sharp")}\n`);
   const files: string[] = [];
-  for await (const file of glob(["src/**/*.ts", "preview/screenshot.*"])) files.push(file);
+  // This file holds how they are taken: the size, Chromium's flags and the quality.
+  for await (const file of glob(["src/**/*.ts", "preview/screenshot.*", "pipeline/screenshots.ts"])) files.push(file);
   files.sort();
   for (const file of files) hash.update(`${file}\n`).update(await readFile(file));
   return hash.digest("hex");
@@ -121,9 +137,17 @@ export async function addScreenshots(
       jobs.push({ name, typeId: typeIds.get(name)! });
     }
   }
-  await takeScreenshots(dir, jobs, async ({ name }, result) => {
-    if (result instanceof Error) return progress(name, result);
-    await writeAtomic(cached(name), result);
-    await use(name, result);
-  });
+  if (jobs.length > 0) {
+    await takeScreenshots(dir, jobs, async ({ name }, result) => {
+      if (result instanceof Error) return progress(name, result);
+      await writeAtomic(cached(name), result);
+      await use(name, result);
+    });
+  }
+
+  // Those of hulls or a viewer of before are not needed anymore.
+  const used = new Set([...keys.values()].map((key) => `${key}.webp`));
+  for (const file of await readdir(join(cache, "screenshots")).catch(() => [])) {
+    if (!used.has(file)) await rm(join(cache, "screenshots", file), { force: true });
+  }
 }

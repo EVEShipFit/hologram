@@ -105,6 +105,7 @@ switch (positionals[0]) {
     const width = String(names.length).length;
     let done = 0;
     let failed = 0;
+    let failedScreenshots = 0;
 
     const dir = join(outDir, "hologram");
     await rm(outDir, { recursive: true, force: true });
@@ -130,7 +131,7 @@ switch (positionals[0]) {
           console.log(`${progress} ${name}`);
         } else {
           console.error(`${progress} ${name}:`, error);
-          failed++;
+          failedScreenshots++;
         }
       });
       await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, ships));
@@ -142,6 +143,10 @@ switch (positionals[0]) {
     console.log(`Build ${build}: ${converted.hulls.size} hulls, ${files.length} files, ${(total / 1e6).toFixed(1)} MB`);
     if (failed > 0) {
       console.error(`${failed} hulls could not be converted`);
+      process.exitCode = 1;
+    }
+    if (failedScreenshots > 0) {
+      console.error(`${failedScreenshots} hulls have no screenshot`);
       process.exitCode = 1;
     }
     break;
