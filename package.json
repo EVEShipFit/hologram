@@ -1,0 +1,38 @@
+{
+  "name": "@eveshipfit/hologram",
+  "version": "0.0.0-git",
+  "description": "EVE Online's ships in 3D, as EVE shows them while simulating a fit",
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "EVEShipFit Team <info@eveship.fit>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EVEShipFit/hologram.git"
+  },
+  "files": [
+    "lib",
+    "LICENSE.EVE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "download": "node pipeline/main.ts download",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --type-aware",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
