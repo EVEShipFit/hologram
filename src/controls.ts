@@ -11,6 +11,11 @@ export function addControls(element: HTMLElement, camera: Camera, onMove: () => 
     return a && b && Math.hypot(a.x - b.x, a.y - b.y);
   };
 
+  // Up and down with a finger scrolls the page; the rest is for the ship.
+  const touchAction = element.style.touchAction;
+  element.style.touchAction = "pan-y";
+  signal.addEventListener("abort", () => (element.style.touchAction = touchAction), { once: true });
+
   const listen = <Type extends keyof HTMLElementEventMap>(
     type: Type,
     listener: (event: HTMLElementEventMap[Type]) => void,

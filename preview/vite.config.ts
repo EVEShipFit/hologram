@@ -13,7 +13,11 @@ function names(): Plugin {
       server.middlewares.use("/names.json", (_, res, next) => {
         void (async () => {
           const build = await localBuild("sde");
-          if (build === undefined) return next();
+          if (build === undefined) {
+            res.statusCode = 404;
+            res.end();
+            return;
+          }
           const { stdout } = await promisify(execFile)(
             "unzip",
             ["-p", `sde/eve-online-static-data-${build}-jsonl.zip`, "types.jsonl"],

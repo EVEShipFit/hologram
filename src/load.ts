@@ -21,18 +21,34 @@ export async function loadFiles(hologram: Hologram, typeId: number, signal: Abor
     if (!response.ok) throw new Error(`${url}: ${response.status}`);
     return response;
   };
-  const loadImage = async (url: string) =>
-    createImageBitmap(await (await load(url)).blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const bitmaps: ImageBitmap[] = [];
+  let failed = false;
+  const loadImage = async (url: string) => {
+    const bitmap = await createImageBitmap(await (await load(url)).blob(), {
+      colorSpaceConversion: "none",
+      premultiplyAlpha: "none",
+    });
+    // One that is done after another failed is not needed anymore.
+    if (failed) bitmap.close();
+    else bitmaps.push(bitmap);
+    return bitmap;
+  };
   const loadHull = async () => {
     const packed = (await load(ship.mesh)).body!.pipeThrough(new DecompressionStream("gzip"));
     return unpackHull(await new Response(packed).arrayBuffer());
   };
 
-  const [hull, normalMaps, nebula, grid] = await Promise.all([
-    loadHull(),
-    Promise.all(ship.normalMaps.map(loadImage)),
-    Promise.all(backdrop.nebula.map(loadImage)),
-    loadImage(backdrop.grid),
-  ]);
-  return { hull, normalMaps, nebula, grid };
+  try {
+    const [hull, normalMaps, nebula, grid] = await Promise.all([
+      loadHull(),
+      Promise.all(ship.normalMaps.map(loadImage)),
+      Promise.all(backdrop.nebula.map(loadImage)),
+      loadImage(backdrop.grid),
+    ]);
+    return { hull, normalMaps, nebula, grid };
+  } catch (error) {
+    failed = true;
+    for (const bitmap of bitmaps) bitmap.close();
+    throw error;
+  }
 }

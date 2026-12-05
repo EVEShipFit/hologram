@@ -8,7 +8,11 @@ const size = element("size") as HTMLInputElement;
 const error = element("error");
 
 const hologram = await loadHologram({ url: "/hologram.dat" }, { baseUrl: "/hologram/" });
-const names = (await (await fetch("/names.json")).json()) as Record<number, string>;
+// Without an SDE in sde/, ships show by type ID.
+const names = (await fetch("/names.json").then((response) => (response.ok ? response.json() : {}))) as Record<
+  number,
+  string
+>;
 const ships = hologram
   .typeIds()
   .map((typeId) => ({ typeId, name: names[typeId] ?? String(typeId) }))
@@ -19,6 +23,7 @@ let controller: AbortController | undefined;
 function show(typeId: number) {
   controller?.abort();
   controller = new AbortController();
+  const { signal } = controller;
   select.value = String(typeId);
   location.hash = String(typeId);
   error.hidden = true;
@@ -27,8 +32,8 @@ function show(typeId: number) {
   const canvas = document.createElement("canvas");
   canvas.id = "canvas";
   element("canvas").replaceWith(canvas);
-  showShip(canvas, hologram, typeId, { signal: controller.signal }).catch((reason: unknown) => {
-    if (controller?.signal.aborted) return;
+  showShip(canvas, hologram, typeId, { signal }).catch((reason: unknown) => {
+    if (signal.aborted) return;
     error.textContent = String(reason);
     error.hidden = false;
   });
@@ -42,7 +47,7 @@ select.addEventListener("change", () => show(Number(select.value)));
 element("previous").addEventListener("click", () => step(-1));
 element("next").addEventListener("click", () => step(1));
 addEventListener("keydown", (event) => {
-  if (event.target === select) return;
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.key === "ArrowLeft") step(-1);
   if (event.key === "ArrowRight") step(1);
 });
