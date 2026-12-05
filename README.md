@@ -46,7 +46,7 @@ The client shares its build number with the SDE, so both are always of the same 
 The client's files are kept in `cache/`, under a name that changes with their content, so a next run only fetches what changed in EVE.
 The first run fetches about 360 MB.
 
-The screenshots are taken with the viewer in Chromium, drawn on the CPU; install it with `npx playwright install chromium`, or skip them with `--no-screenshots`.
+The screenshots are taken with the viewer in Chromium, drawn on the CPU by lavapipe of Mesa; install them with `npx playwright install chromium` and `apt install mesa-vulkan-drivers`, or skip the screenshots with `--no-screenshots`.
 They are kept in `cache/` too, and only taken again when a hull or the viewer changes.
 
 ## Output

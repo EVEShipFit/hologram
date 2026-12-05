@@ -3,7 +3,7 @@ import { glob, readdir, readFile, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 
-import { chromium } from "playwright";
+import { chromium, type BrowserContext, type Page } from "playwright";
 import sharp from "sharp";
 import { createServer } from "vite";
 
@@ -13,11 +13,12 @@ import { saveFile, type Converted } from "./convert.ts";
 /** In pixels; large enough for the fitting wheel at its largest. */
 export const SCREENSHOT_SIZE = 1024;
 const WEBP = { quality: 75, effort: 6 };
-const CHROMIUM_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
+/** Draws with lavapipe, Mesa's Vulkan on the CPU: about twice as fast as SwiftShader, which Chromium comes with. */
+const CHROMIUM_ARGS = ["--use-angle=vulkan", "--use-vulkan=native", "--ignore-gpu-blocklist"];
 
 /** What `preview/screenshot.ts` adds to its window. */
-interface Pixels {
-  pixels(): string;
+interface ScreenshotPage {
+  take(typeId: number): Promise<string>;
 }
 
 export interface Job {
@@ -50,45 +51,70 @@ export async function takeScreenshots(
         viewport: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE },
         deviceScaleFactor: 1,
       });
-      const take = async (job: Job) => {
-        // A page of its own, so one that crashes takes no other screenshot with it.
+      // Without lavapipe, Chromium falls back to another renderer, which draws a bit differently.
+      const renderer = await rendererOf(context);
+      if (!renderer.includes("llvmpipe")) {
+        throw new Error(`Screenshots are drawn with lavapipe, from mesa-vulkan-drivers; Chromium has ${renderer}`);
+      }
+      const open = async () => {
         const page = await context.newPage();
-        try {
-          await page.goto(`${url}screenshot.html?type=${job.typeId}&size=${SCREENSHOT_SIZE}`);
-          await page.waitForSelector("body[data-ready], body[data-error]", { state: "attached", timeout: 60_000 });
-          const error = await page.locator("body").getAttribute("data-error");
-          if (error !== null) throw new Error(error);
-          // Straight from WebGL; a screenshot of the page has the same pixels, but takes longer.
-          const pixels = Buffer.from(await page.evaluate(() => (window as unknown as Pixels).pixels()), "base64");
-          return await sharp(pixels, { raw: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE, channels: 4 } })
-            .flip()
-            .removeAlpha()
-            .webp(WEBP)
-            .toBuffer();
-        } finally {
-          await page.close();
-        }
+        await page.goto(`${url}screenshot.html?size=${SCREENSHOT_SIZE}`);
+        await page.waitForSelector("body[data-ready], body[data-error]", { state: "attached", timeout: 60_000 });
+        const error = await page.locator("body").getAttribute("data-error");
+        if (error !== null) throw new Error(error);
+        return page;
+      };
+      const take = async (page: Page, { typeId }: Job) => {
+        // Straight from WebGL; a screenshot of the page has the same pixels, but takes longer.
+        const base64 = await page.evaluate((id) => (window as unknown as ScreenshotPage).take(id), typeId);
+        return sharp(Buffer.from(base64, "base64"), {
+          raw: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE, channels: 4 },
+        })
+          .flip()
+          .removeAlpha()
+          .webp(WEBP)
+          .toBuffer();
       };
 
       const queue = [...jobs];
       const work = async () => {
+        // A page takes one screenshot after another; after a failure, the next is taken on a new page.
+        let page: Page | undefined;
         for (let job = queue.shift(); job !== undefined; job = queue.shift()) {
           let result: Buffer | Error;
           try {
-            result = await take(job);
+            page ??= await open();
+            result = await take(page, job);
           } catch (error) {
             result = error instanceof Error ? error : new Error(String(error));
+            await page?.close();
+            page = undefined;
           }
           await done(job, result);
         }
+        await page?.close();
       };
-      // SwiftShader draws on all CPUs, but between draws a page waits on other work; one per CPU keeps them busy.
+      // Lavapipe draws on all CPUs, but between draws a page waits on other work; one per CPU keeps them busy.
       await Promise.allSettled(Array.from({ length: availableParallelism() }, work));
     } finally {
       await browser.close();
     }
   } finally {
     await server.close();
+  }
+}
+
+/** The name of the renderer of WebGL in a browser. */
+async function rendererOf(context: BrowserContext): Promise<string> {
+  const page = await context.newPage();
+  try {
+    return await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      return info ? String(gl!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "no WebGL 2";
+    });
+  } finally {
+    await page.close();
   }
 }
 

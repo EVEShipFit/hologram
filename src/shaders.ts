@@ -43,7 +43,10 @@ uniform samplerCube nebula;
 out vec4 colour;
 void main() {
   // The images hold the colours EVE shows.
-  colour = vec4(unshoulder(texture(nebula, vec3(at / FOCAL, 1.0) * view).rgb), 0.0);
+  vec3 direction = vec3(at / FOCAL, 1.0) * view;
+  // With gradients of the direction, which are smooth also where it goes from one face of the cube to the next; some
+  // renderers, like Mesa's on the CPU, draw a seam there otherwise.
+  colour = vec4(unshoulder(textureGrad(nebula, direction, dFdx(direction), dFdy(direction)).rgb), 0.0);
 }`,
 ];
 
