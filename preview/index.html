@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hologram preview</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./preview.css" />
+  </head>
+  <body>
+    <header>
+      <button id="previous" type="button" title="Previous ship (←)">←</button>
+      <select id="ship"></select>
+      <button id="next" type="button" title="Next ship (→)">→</button>
+      <label
+        ><input id="size" type="range" min="128" max="1024" step="32" value="512" /> <output id="pixels"></output
+      ></label>
+    </header>
+    <main>
+      <canvas id="canvas"></canvas>
+      <p id="error" hidden></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

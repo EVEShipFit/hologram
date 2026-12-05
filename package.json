@@ -36,7 +36,8 @@
     "format:check": "oxfmt --check",
     "lint": "oxlint --type-aware",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "preview": "vite --config preview/vite.config.ts"
   },
   "dependencies": {
     "flatbuffers": "^25.9.23"
@@ -47,7 +48,8 @@
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
     "sharp": "^0.35.6",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1"
   },
   "engines": {
     "node": ">=24"
