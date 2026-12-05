@@ -10,26 +10,43 @@
   },
   "files": [
     "lib",
+    "dist/hologram.dat",
+    "dist/hologram",
+    "specs/hologram.fbs",
     "LICENSE.EVE"
   ],
   "type": "module",
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./dist/*": "./dist/*",
+    "./specs/*": "./specs/*"
+  },
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
     "download": "node pipeline/main.ts download",
+    "gen": "flatc --ts -o src/generated specs/hologram.fbs && node -e \"const fs = require('fs'); for (const f of fs.globSync('src/generated/**/*.ts')) fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(\\\".js';\\\", \\\".ts';\\\"))\"",
+    "build": "tsc -p tsconfig.build.json",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "lint": "oxlint --type-aware",
     "typecheck": "tsc --noEmit",
     "test": "node --test"
   },
+  "dependencies": {
+    "flatbuffers": "^25.9.23"
+  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2009",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2"
   },
   "engines": {

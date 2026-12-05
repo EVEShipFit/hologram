@@ -1,0 +1,35 @@
+namespace hologram;
+
+/// Stored as hologram/<hash in 16 lowercase hex digits>.<extension>: .hull for
+/// a mesh, .webp for an image. An unchanged file keeps its hash between releases.
+struct File {
+    hash: uint64;
+}
+
+table Hull {
+    /// The mesh. Index into Hologram.files.
+    mesh: uint16;
+    /// The normal map of each part of the mesh, in order. Index into Hologram.files.
+    normal_maps: [uint16];
+}
+
+struct Ship {
+    type_id: int32;
+    /// Index into Hologram.hulls.
+    hull: uint16;
+}
+
+table Hologram {
+    files: [File];
+    hulls: [Hull];
+    /// Sorted on type_id.
+    ships: [Ship];
+    /// The faces of the cube of the nebula behind the ship, in the order of a
+    /// cube map: +x, -x, +y, -y, +z, -z. Index into Hologram.files.
+    nebula: [uint16];
+    /// The grid below the ship. Index into Hologram.files.
+    grid: uint16;
+}
+
+root_type Hologram;
+file_identifier "ESFH";

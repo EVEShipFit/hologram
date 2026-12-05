@@ -1,8 +1,12 @@
 /** The command line of the pipeline; run `node pipeline/main.ts` for its usage. */
 
+import { readdir, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 
 import { readHull } from "./black.ts";
+import { convert } from "./convert.ts";
+import { writeIndex } from "./index.ts";
 import { readMesh } from "./mesh.ts";
 import { loadIndex, openResources } from "./resources.ts";
 import { downloadSde, latestBuild, localBuild, readTables, shipHulls } from "./sde.ts";
@@ -13,10 +17,12 @@ Commands:
   download   fetch the latest SDE into sde/, and the client's resource index into cache/
   ships      list the hull of every ship
   hulls      read the mesh of every hull, and tell its size
+  build      convert the hulls, and what is behind them, to dist/hologram/, with an index in dist/hologram.dat
 
 Options:
   --build <number>   the SDE and client build to use; defaults to the newest SDE in sde/, or else the latest
   --cache-dir <dir>  where the resource index and the client's files are kept (default: cache)
+  --out-dir <dir>    where build writes to (default: dist)
   --sde-dir <dir>    where the SDE is kept (default: sde)
 `;
 
@@ -25,11 +31,13 @@ const { values, positionals } = parseArgs({
   options: {
     build: { type: "string" },
     "cache-dir": { type: "string", default: "cache" },
+    "out-dir": { type: "string", default: "dist" },
     "sde-dir": { type: "string", default: "sde" },
   },
 });
 const cacheDir = values["cache-dir"];
 const sdeDir = values["sde-dir"];
+const outDir = values["out-dir"];
 
 async function pickBuild(latest: boolean): Promise<number> {
   if (values.build !== undefined) {
@@ -81,6 +89,39 @@ switch (positionals[0]) {
     }
     if (failed > 0) {
       console.error(`${failed} hulls could not be read`);
+      process.exitCode = 1;
+    }
+    break;
+  }
+  case "build": {
+    const build = await pickBuild(false);
+    const ships = shipHulls(await readTables(await downloadSde(sdeDir, build)));
+    const open = openResources(cacheDir, await loadIndex(cacheDir, build));
+    const names = [...new Set(ships.values())];
+    const width = String(names.length).length;
+    let done = 0;
+    let failed = 0;
+
+    const dir = join(outDir, "hologram");
+    await rm(outDir, { recursive: true, force: true });
+    const converted = await convert(open, names, dir, (name, error) => {
+      const progress = `[${String(++done).padStart(width)}/${names.length}]`;
+      if (error === undefined) {
+        console.log(`${progress} ${name}`);
+      } else {
+        console.error(`${progress} ${name}:`, error);
+        failed++;
+      }
+    });
+
+    await writeFile(join(outDir, "hologram.dat"), writeIndex(converted, ships));
+
+    const files = await readdir(dir);
+    const sizes = await Promise.all(files.map(async (name) => (await stat(join(dir, name))).size));
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    console.log(`Build ${build}: ${converted.hulls.size} hulls, ${files.length} files, ${(total / 1e6).toFixed(1)} MB`);
+    if (failed > 0) {
+      console.error(`${failed} hulls could not be converted`);
       process.exitCode = 1;
     }
     break;
