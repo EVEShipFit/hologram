@@ -28,6 +28,8 @@
 
 const HEADER = 36;
 const RANGE = 0x4000;
+/** The lengths of the last length codes. */
+const LONG_LENGTHS = [128, 192, 256, 512];
 
 /** An arithmetic decoder over a stream that is shifted by one bit. */
 class Decoder {
@@ -49,8 +51,9 @@ class Decoder {
       this.#numerator = this.#numerator * 256 + (byte & 255);
       this.#read++;
     }
-    this.#step = Math.floor(this.#denominator / max);
-    return Math.min(Math.floor(this.#numerator / this.#step), max - 1);
+    // Both fit in 32 bits, so a shift rounds down as Math.floor does, but faster.
+    this.#step = (this.#denominator / max) >>> 0;
+    return Math.min((this.#numerator / this.#step) >>> 0, max - 1);
   }
 
   take(max: number, start: number, size: number) {
@@ -70,9 +73,14 @@ class Window {
   readonly #capacity: number;
   readonly #maxTotal: number;
   readonly #maxIncrease: number;
-  #ranges = [0, RANGE];
-  #weights = [4];
-  #values = [0];
+  #ranges: Int32Array;
+  #rangeCount = 2;
+  /** For many ranges: the first that each 64th of all codes is in, to search from. */
+  readonly #lookup = new Uint16Array(RANGE >> 6);
+  #useLookup = false;
+  #weights: Int32Array;
+  #values: Int32Array;
+  #count = 1;
   #total = 4;
   #increase = 4;
   #rebuildAt = 8;
@@ -81,43 +89,67 @@ class Window {
     this.#capacity = capacity + 1;
     this.#maxTotal = Math.max(256, Math.min(32 * max, 15160));
     this.#maxIncrease = max > 64 ? Math.min(2 * max, (this.#maxTotal >> 1) - 32) : 128;
+    this.#weights = new Int32Array(this.#capacity + 1);
+    this.#values = new Int32Array(this.#capacity + 1);
+    this.#ranges = new Int32Array(this.#capacity + 2);
+    this.#weights[0] = 4;
+    this.#ranges[1] = RANGE;
   }
 
   #halveWeights() {
     const weights = this.#weights;
     const values = this.#values;
-    for (let i = 0; i < weights.length; i++) weights[i]! >>= 1;
-    this.#total = weights.reduce((sum, weight) => sum + weight, 0);
-    for (let i = 1; i < weights.length; i++) {
-      while (i < weights.length && weights[i] === 0) {
-        weights[i] = weights.at(-1)!;
-        values[i] = values.at(-1)!;
-        weights.pop();
-        values.pop();
+    let count = this.#count;
+    let total = 0;
+    for (let i = 0; i < count; i++) {
+      weights[i]! >>= 1;
+      total += weights[i]!;
+    }
+    this.#total = total;
+    // Those that are left without weight make way for the last.
+    for (let i = 1; i < count; i++) {
+      while (i < count && weights[i] === 0) {
+        count--;
+        weights[i] = weights[count]!;
+        values[i] = values[count]!;
       }
     }
-    if (weights.length > 1) {
-      const last = weights.length - 1;
-      const heaviest = Math.max(1, weights.indexOf(Math.max(...weights.slice(1)), 1));
+    if (count > 1) {
+      const last = count - 1;
+      let heaviest = 1;
+      for (let i = 2; i < count; i++) if (weights[i]! > weights[heaviest]!) heaviest = i;
       [weights[heaviest], weights[last]] = [weights[last]!, weights[heaviest]!];
       [values[heaviest], values[last]] = [values[last]!, values[heaviest]!];
     }
-    if (weights.length < this.#capacity && weights[0] === 0) {
+    if (count < this.#capacity && weights[0] === 0) {
       weights[0] = 1;
       this.#total++;
     }
+    this.#count = count;
   }
 
   #rebuild() {
     if (this.#rebuildAt >= this.#maxTotal) this.#halveWeights();
+    const weights = this.#weights;
+    const count = this.#count;
     const scale = Math.floor((8 * RANGE) / this.#total);
+    if (this.#ranges.length < count + 1) this.#ranges = new Int32Array(weights.length + 1);
+    const ranges = this.#ranges;
     let start = 0;
-    this.#ranges = this.#weights.map((weight) => {
-      start += Math.floor((weight * scale) / 8);
-      return start;
-    });
-    this.#ranges.unshift(0);
-    this.#ranges[this.#weights.length] = RANGE;
+    for (let i = 0; i < count; i++) {
+      start += Math.floor((weights[i]! * scale) / 8);
+      ranges[i + 1] = start;
+    }
+    ranges[count] = RANGE;
+    this.#rangeCount = count + 1;
+    this.#useLookup = count > 16;
+    if (this.#useLookup) {
+      let index = 0;
+      for (let slot = 0; slot < this.#lookup.length; slot++) {
+        while (ranges[index + 1]! <= slot << 6) index++;
+        this.#lookup[slot] = index;
+      }
+    }
     if (this.#increase > this.#maxIncrease >> 1) {
       this.#rebuildAt = this.#total + this.#maxIncrease;
     } else {
@@ -131,13 +163,19 @@ class Window {
     if (this.#total >= this.#rebuildAt) this.#rebuild();
 
     const ranges = this.#ranges;
+    const rangeCount = this.#rangeCount;
     const code = decoder.peek(RANGE);
     let index = 0;
-    let end = ranges.length;
-    while (end - index > 1) {
-      const middle = (index + end) >> 1;
-      if (ranges[middle]! <= code) index = middle;
-      else end = middle;
+    if (this.#useLookup) {
+      index = this.#lookup[code >> 6]!;
+      while (ranges[index + 1]! <= code) index++;
+    } else {
+      let end = rangeCount;
+      while (end - index > 1) {
+        const middle = (index + end) >> 1;
+        if (ranges[middle]! <= code) index = middle;
+        else end = middle;
+      }
     }
     decoder.take(RANGE, ranges[index]!, ranges[index + 1]! - ranges[index]!);
     this.#weights[index]!++;
@@ -145,21 +183,27 @@ class Window {
     if (index > 0) return this.#values[index]!;
 
     // Seen since the ranges were built.
-    if (this.#weights.length >= ranges.length && decoder.next(2) === 1) {
-      const recent = ranges.length + decoder.next(this.#weights.length - ranges.length + 1) - 1;
+    if (this.#count >= rangeCount && decoder.next(2) === 1) {
+      const recent = rangeCount + decoder.next(this.#count - rangeCount + 1) - 1;
       this.#weights[recent]! += 2;
       this.#total += 2;
       return this.#values[recent]!;
     }
 
-    this.#weights.push(2);
+    if (this.#count === this.#weights.length) {
+      // Not expected; a file that has more values than it said still unpacks.
+      this.#weights = Int32Array.from({ length: 2 * this.#count }, (_, i) => this.#weights[i] ?? 0);
+      this.#values = Int32Array.from({ length: 2 * this.#count }, (_, i) => this.#values[i] ?? 0);
+    }
+    const added = this.#count++;
+    this.#weights[added] = 2;
     this.#total += 2;
-    if (this.#weights.length === this.#capacity) {
+    if (this.#count === this.#capacity) {
       this.#total -= this.#weights[0]!;
       this.#weights[0] = 0;
     }
     const value = decoder.next(max);
-    this.#values.push(value);
+    this.#values[added] = value;
     return value;
   }
 }
@@ -198,7 +242,7 @@ export function unpackOodle1(packed: Buffer, size: number, ends: number[]): Buff
         partWritten++;
         continue;
       }
-      const length = lengthCode < 61 ? lengthCode + 1 : [128, 192, 256, 512][lengthCode - 61]!;
+      const length = lengthCode < 61 ? lengthCode + 1 : LONG_LENGTHS[lengthCode - 61]!;
       const reach = Math.min(distanceMax, partWritten);
       const lowPart = low.next(decoder, lowMax);
       const highPart = high.next(decoder, (reach >> 10) + 1);

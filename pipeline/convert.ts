@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { join } from "node:path";
+import { Worker } from "node:worker_threads";
 
 import { convertGrid, convertNebula } from "./backdrop.ts";
 import { readHull } from "./black.ts";
-import { readMesh } from "./mesh.ts";
 import { convertNormalMap } from "./normalMap.ts";
-import { packHull } from "./pack.ts";
+import type { PackRequest, PackResponse } from "./packWorker.ts";
 import type { Open } from "./resources.ts";
 
 export interface Hull {
@@ -56,20 +57,61 @@ export async function convert(
     return file;
   };
 
+  // Reading and packing a mesh takes most of the time; threads of `packWorker.ts` do that, one hull each at a time.
+  const results = new Map<string, Hull>();
+  const queue = [...names];
+  const work = async (pack: (request: PackRequest) => Promise<PackResponse>) => {
+    for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
+      try {
+        const hull = readHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`));
+        const packed = await pack({ geometry: await open(hull.geometryResFilePath), hull });
+        if ("error" in packed) throw packed.error;
+        // The normal maps first, so that a mesh is only written when all its files are.
+        const files = await Promise.all(packed.normalMaps.map(normalMap));
+        results.set(name, { mesh: await save(Buffer.from(packed.bytes), "hull"), normalMaps: files });
+        progress(name);
+      } catch (error) {
+        progress(name, error);
+      }
+    }
+  };
+  const workers = Array.from(
+    { length: Math.min(names.length, availableParallelism()) },
+    () => new Worker(new URL("packWorker.ts", import.meta.url)),
+  );
+  try {
+    await Promise.all(workers.map((worker) => work(packer(worker))));
+  } finally {
+    await Promise.all(workers.map((worker) => worker.terminate()));
+  }
+
+  // In the order of `names`, whichever was done first.
   const hulls = new Map<string, Hull>();
   for (const name of names) {
-    try {
-      const hull = readHull(await open(`res:/dx9/model/spaceobjectfactory/hulls/${name}.black`));
-      const packed = packHull(readMesh(await open(hull.geometryResFilePath), hull));
-      // The normal maps first, so that a mesh is only written when all its files are.
-      const files = await Promise.all(packed.normalMaps.map(normalMap));
-      hulls.set(name, { mesh: await save(packed.bytes, "hull"), normalMaps: files });
-      progress(name);
-    } catch (error) {
-      progress(name, error);
-    }
+    const hull = results.get(name);
+    if (hull !== undefined) hulls.set(name, hull);
   }
   return { hulls, nebula, grid };
+}
+
+/** Packs with a worker of `packWorker.ts`, one hull at a time. */
+function packer(worker: Worker) {
+  let pending: { resolve: (response: PackResponse) => void; reject: (error: unknown) => void } | undefined;
+  let failure: unknown;
+  const fail = (error: unknown) => {
+    failure = error;
+    pending?.reject(error);
+  };
+  worker.on("message", (response: PackResponse) => pending?.resolve(response));
+  worker.on("error", fail);
+  worker.on("exit", (code) => fail(new Error(`The worker stopped, with exit code ${code}`)));
+  return (request: PackRequest) =>
+    new Promise<PackResponse>((resolve, reject) => {
+      if (failure !== undefined) return reject(failure);
+      pending = { resolve, reject };
+      // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a thread, not a window
+      worker.postMessage(request);
+    });
 }
 
 /** Writes a file to `dir`, named after a hash of its content; returns its name. */

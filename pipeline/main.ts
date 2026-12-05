@@ -118,7 +118,7 @@ switch (positionals[0]) {
     const dir = join(outDir, "hologram");
     await rm(outDir, { recursive: true, force: true });
     const converted = await convert(open, names, dir, (name, error) => {
-      const progress = `[${String(++done).padStart(width)}/${names.length}]`;
+      const progress = `[${String(++done).padStart(width)}/${names.length}] convert`;
       if (error === undefined) {
         console.log(`${progress} ${name}`);
       } else {
@@ -133,10 +133,10 @@ switch (positionals[0]) {
       // The viewer takes them from the build so far.
       const hulls = converted.hulls.size;
       done = 0;
-      await addScreenshots(converted, types, outDir, cacheDir, (name, error) => {
+      await addScreenshots(converted, types, outDir, cacheDir, (name, error, fromCache) => {
         const progress = `[${String(++done).padStart(width)}/${hulls}] screenshot`;
         if (error === undefined) {
-          console.log(`${progress} ${name}`);
+          console.log(`${progress} ${name}${fromCache ? " (cached)" : ""}`);
         } else {
           console.error(`${progress} ${name}:`, error);
           failedScreenshots++;

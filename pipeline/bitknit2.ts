@@ -35,12 +35,17 @@ class Model {
     }
   }
 
-  find(code: number): [symbol: number, start: number, size: number] {
+  /** The symbol of a code; `start` and `size` then tell its range. */
+  find(code: number): number {
     let symbol = this.#lookup[code >>> 5]!;
     while (code >= this.#cumulative[symbol + 1]!) symbol++;
-    const start = this.#cumulative[symbol]!;
-    return [symbol, start, this.#cumulative[symbol + 1]! - start];
+    this.start = this.#cumulative[symbol]!;
+    this.size = this.#cumulative[symbol + 1]! - this.start;
+    return symbol;
   }
+
+  start = 0;
+  size = 0;
 
   see(symbol: number) {
     this.#seen[symbol]! += this.#increment;
@@ -83,15 +88,16 @@ export function unpackBitKnit2(packed: Buffer, size: number): Buffer {
     state = other;
     other = refill(value);
   };
+  // A state has at most 32 bits, and a count at most 15.
   const bits = (count: number) => {
-    const value = state % 2 ** count;
-    take(Math.floor(state / 2 ** count));
+    const value = state & ((1 << count) - 1);
+    take(state >>> count);
     return value;
   };
   const decode = (model: Model) => {
-    const code = state % TOTAL;
-    const [symbol, start, range] = model.find(code);
-    take(Math.floor(state / TOTAL) * range + code - start);
+    const code = state & (TOTAL - 1);
+    const symbol = model.find(code);
+    take((state >>> FREQUENCY_BITS) * model.size + code - model.start);
     model.see(symbol);
     return symbol;
   };
@@ -132,8 +138,10 @@ export function unpackBitKnit2(packed: Buffer, size: number): Buffer {
       const reference = decode(references[phase]!);
       let distance: number;
       if (reference < 8) {
-        distance = recent.splice(reference, 1)[0]!;
-        recent.unshift(distance);
+        // To the front.
+        distance = recent[reference]!;
+        recent.copyWithin(1, 0, reference);
+        recent[0] = distance;
       } else {
         const exponent = decode(exponents);
         let high = bits(exponent % 16);

@@ -15,6 +15,11 @@ export const SCREENSHOT_SIZE = 1024;
 const WEBP = { quality: 75, effort: 6 };
 const CHROMIUM_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
+/** What `preview/screenshot.ts` adds to its window. */
+interface Pixels {
+  pixels(): string;
+}
+
 export interface Job {
   /** Any ship or structure of the hull. */
   typeId: number;
@@ -53,7 +58,11 @@ export async function takeScreenshots(
           await page.waitForSelector("body[data-ready], body[data-error]", { state: "attached", timeout: 60_000 });
           const error = await page.locator("body").getAttribute("data-error");
           if (error !== null) throw new Error(error);
-          return await sharp(await page.locator("canvas").screenshot())
+          // Straight from WebGL; a screenshot of the page has the same pixels, but takes longer.
+          const pixels = Buffer.from(await page.evaluate(() => (window as unknown as Pixels).pixels()), "base64");
+          return await sharp(pixels, { raw: { width: SCREENSHOT_SIZE, height: SCREENSHOT_SIZE, channels: 4 } })
+            .flip()
+            .removeAlpha()
             .webp(WEBP)
             .toBuffer();
         } finally {
@@ -73,8 +82,8 @@ export async function takeScreenshots(
           await done(job, result);
         }
       };
-      // Each page draws on a CPU of its own.
-      await Promise.allSettled(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, work));
+      // SwiftShader draws on all CPUs, but between draws a page waits on other work; one per CPU keeps them busy.
+      await Promise.allSettled(Array.from({ length: availableParallelism() }, work));
     } finally {
       await browser.close();
     }
@@ -108,7 +117,7 @@ export async function addScreenshots(
   types: Map<number, string>,
   dir: string,
   cache: string,
-  progress: (name: string, error?: unknown) => void,
+  progress: (name: string, error?: unknown, fromCache?: boolean) => void,
 ): Promise<void> {
   const viewer = await viewerHash();
   const keys = new Map<string, string>();
@@ -123,16 +132,16 @@ export async function addScreenshots(
     );
   }
   const cached = (name: string) => join(cache, "screenshots", `${keys.get(name)}.webp`);
-  const use = async (name: string, content: Buffer) => {
+  const use = async (name: string, content: Buffer, fromCache: boolean) => {
     converted.hulls.get(name)!.screenshot = await saveFile(join(dir, "hologram"), content, "webp");
-    progress(name);
+    progress(name, undefined, fromCache);
   };
 
   const jobs: Job[] = [];
   const typeIds = new Map([...types].map(([typeId, hull]) => [hull, typeId]));
   for (const name of converted.hulls.keys()) {
     try {
-      await use(name, await readFile(cached(name)));
+      await use(name, await readFile(cached(name)), true);
     } catch {
       jobs.push({ name, typeId: typeIds.get(name)! });
     }
@@ -141,7 +150,7 @@ export async function addScreenshots(
     await takeScreenshots(dir, jobs, async ({ name }, result) => {
       if (result instanceof Error) return progress(name, result);
       await writeAtomic(cached(name), result);
-      await use(name, result);
+      await use(name, result, false);
     });
   }
 
