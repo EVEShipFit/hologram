@@ -30,6 +30,7 @@ node pipeline/main.ts download   # fetch the latest SDE into sde/, and the clien
 node pipeline/main.ts ships      # list the hull of every ship
 node pipeline/main.ts hulls      # read the mesh of every hull, and tell its size
 node pipeline/main.ts build      # convert the hulls, take their screenshots, and write them with hologram.dat to dist/
+node pipeline/main.ts compare old/  # tell whether dist/ differs from old/
 ```
 
 `pipeline/` makes the files; `src/` is the npm package that reads and shows them.
@@ -39,6 +40,7 @@ npm run preview                  # look at the ships of dist/ in a browser
 ```
 
 Without `--build <number>`, commands use the newest SDE in `sde/`; `download` fetches the latest.
+`--server singularity` takes the SDE of Singularity instead of Tranquility.
 The client shares its build number with the SDE, so both are always of the same build.
 
 The client's files are kept in `cache/`, under a name that changes with their content, so a next run only fetches what changed in EVE.
@@ -103,6 +105,12 @@ Each call takes a canvas of its own: aborting the signal stops it, and frees its
 The look, the camera and the grid are measured on screenshots of EVE, so details might differ; the numbers that set them are in `src/shaders.ts`, `src/scene.ts`, `src/camera.ts` and `pipeline/backdrop.ts`.
 
 As the files never change under the same name, they can be cached forever.
+
+## Releasing
+
+Run the Release workflow to build `main` against the latest SDE and client.
+When `hologram.dat` differs from the latest release, a new release is made and published on npm, and eveship.fit is rebuilt.
+With `singularity` as server, it is built against Singularity instead, and published on npm under the `singularity` tag only.
 
 ## Credits
 
