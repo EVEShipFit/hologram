@@ -38,7 +38,7 @@ The first run fetches about 360 MB.
 
 ## Credits
 
-The meshes and textures are CCP's. The readers of the client's files build on open source:
+The meshes and textures come from EVE. The readers of the client's files build on open source:
 
 - [carbonengine/trinity](https://github.com/carbonengine/trinity) and [carbonengine/blue](https://github.com/carbonengine/blue) (MIT): `.black` files.
 - [carbonenginejs/runtime](https://github.com/carbonenginejs/runtime) (MIT): the description of BitKnit2.

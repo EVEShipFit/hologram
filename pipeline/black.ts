@@ -1,5 +1,5 @@
 /**
- * Reads CCP's `.black` files, which hold objects without the types of their members, after `BlackReader.cpp` of
+ * Reads EVE's `.black` files, which hold objects without the types of their members, after `BlackReader.cpp` of
  * github.com/carbonengine/blue (MIT).
  */
 
