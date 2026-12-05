@@ -29,7 +29,7 @@ npm ci
 node pipeline/main.ts download   # fetch the latest SDE into sde/, and the client's resource index into cache/
 node pipeline/main.ts ships      # list the hull of every ship
 node pipeline/main.ts hulls      # read the mesh of every hull, and tell its size
-node pipeline/main.ts build      # convert the hulls, and write them with hologram.dat to dist/
+node pipeline/main.ts build      # convert the hulls, take their screenshots, and write them with hologram.dat to dist/
 ```
 
 `pipeline/` makes the files; `src/` is the npm package that reads and shows them.
@@ -44,13 +44,16 @@ The client shares its build number with the SDE, so both are always of the same 
 The client's files are kept in `cache/`, under a name that changes with their content, so a next run only fetches what changed in EVE.
 The first run fetches about 360 MB.
 
+The screenshots are taken with the viewer in Chromium, drawn on the CPU; install it with `npx playwright install chromium`, or skip them with `--no-screenshots`.
+They are kept in `cache/` too, and only taken again when a hull or the viewer changes.
+
 ## Output
 
 `build` writes to `dist/`:
 
 - `hologram/`, the files. A file is named after a hash of its content, so it keeps its name while it does not change, and a mesh that several hulls share is there once.
   - `.hull`, a mesh, gzipped; `unpackHull` reads it.
-  - `.webp`, a normal map of a part of a mesh, a face of the nebula behind the ships, or the grid below them.
+  - `.webp`, a normal map of a part of a mesh, a face of the nebula behind the ships, the grid below them, or a screenshot.
 - `hologram.dat`, a flatbuffer, described in [specs/](specs/hologram.fbs), which tells which files every ship uses.
 
 ## npm
@@ -78,7 +81,7 @@ import { loadHologram } from "@eveshipfit/hologram";
 
 const hologram = await loadHologram({ url: hologramUrl }, { baseUrl: `${import.meta.env.BASE_URL}hologram/` });
 
-hologram.ship(587); // Rifter: { mesh, normalMaps }
+hologram.ship(587); // Rifter: { mesh, normalMaps, screenshot }
 hologram.backdrop(); // { nebula, grid }
 ```
 
@@ -94,6 +97,7 @@ await showShip(canvas, hologram, 587, { signal: controller.signal });
 It draws on the canvas with WebGL 2, kept square and as wide as the canvas is shown. Drag over it to rotate the ship, and scroll or pinch to zoom.
 Pass `controls` when another element lies over the canvas and should take the pointer instead.
 `showShip` rejects when the ship cannot show, like when the browser has no WebGL 2; show something else then.
+A screenshot is the ship as `showShip` shows it at rest, 1024 by 1024 pixels: show it while the ship loads, or instead of it, and pass `glide: false` to have the ship take its place without a jump.
 Each call takes a canvas of its own: aborting the signal stops it, and frees its WebGL context. Show the ship again on a new canvas when the browser loses the WebGL context.
 
 The look, the camera and the grid are measured on screenshots of EVE, so details might differ; the numbers that set them are in `src/shaders.ts`, `src/scene.ts`, `src/camera.ts` and `pipeline/backdrop.ts`.

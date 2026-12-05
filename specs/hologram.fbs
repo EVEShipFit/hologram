@@ -11,6 +11,9 @@ table Hull {
     mesh: uint16;
     /// The normal map of each part of the mesh, in order. Index into Hologram.files.
     normal_maps: [uint16];
+    /// The hull as the viewer shows it at rest, as a picture. Index into
+    /// Hologram.files, or 65535 for none.
+    screenshot: uint16 = 65535;
 }
 
 struct Ship {

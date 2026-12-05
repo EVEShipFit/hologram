@@ -48,8 +48,17 @@ normalMapsArray():Uint16Array|null {
   return offset ? new Uint16Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
 }
 
+/**
+ * The hull as the viewer shows it at rest, as a picture. Index into
+ * Hologram.files, or 65535 for none.
+ */
+screenshot():number {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.readUint16(this.bb_pos + offset) : 65535;
+}
+
 static startHull(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(3);
 }
 
 static addMesh(builder:flatbuffers.Builder, mesh:number) {
@@ -77,15 +86,20 @@ static startNormalMapsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(2, numElems, 2);
 }
 
+static addScreenshot(builder:flatbuffers.Builder, screenshot:number) {
+  builder.addFieldInt16(2, screenshot, 65535);
+}
+
 static endHull(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createHull(builder:flatbuffers.Builder, mesh:number, normalMapsOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createHull(builder:flatbuffers.Builder, mesh:number, normalMapsOffset:flatbuffers.Offset, screenshot:number):flatbuffers.Offset {
   Hull.startHull(builder);
   Hull.addMesh(builder, mesh);
   Hull.addNormalMaps(builder, normalMapsOffset);
+  Hull.addScreenshot(builder, screenshot);
   return Hull.endHull(builder);
 }
 }

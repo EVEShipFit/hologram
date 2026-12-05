@@ -3,6 +3,8 @@ import { Builder } from "flatbuffers";
 import { File, Hologram, Hull, Ship } from "../src/generated/hologram.ts";
 import type { Converted } from "./convert.ts";
 
+const NONE = 0xffff;
+
 /** Writes `hologram.dat`: which files each ship uses, and those behind it. */
 export function writeIndex({ hulls, nebula, grid }: Converted, ships: Map<number, string>): Uint8Array {
   const files: string[] = [];
@@ -20,10 +22,11 @@ export function writeIndex({ hulls, nebula, grid }: Converted, ships: Map<number
   const builder = new Builder(1024);
   const hullNames = [...hulls.keys()];
   const hullOffsets = hullNames.map((name) => {
-    const { mesh, normalMaps } = hulls.get(name)!;
+    const { mesh, normalMaps, screenshot } = hulls.get(name)!;
     const meshIndex = indexOf(mesh);
     const normalMapsOffset = Hull.createNormalMapsVector(builder, normalMaps.map(indexOf));
-    return Hull.createHull(builder, meshIndex, normalMapsOffset);
+    const screenshotIndex = screenshot === undefined ? NONE : indexOf(screenshot);
+    return Hull.createHull(builder, meshIndex, normalMapsOffset, screenshotIndex);
   });
   const nebulaOffset = Hologram.createNebulaVector(builder, nebula.map(indexOf));
   const gridIndex = indexOf(grid);
