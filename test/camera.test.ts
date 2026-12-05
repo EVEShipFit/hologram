@@ -26,3 +26,16 @@ test("the camera stays outside the ship, and does not turn over the top", () => 
   assert.ok(distance(long) > 3);
   assert.ok(camera.eye.view[4]! > 0);
 });
+
+test("the camera rests farther from a hull that reaches farther", () => {
+  const short = new Camera(1, false);
+  const long = new Camera(2, false);
+  assert.ok(Math.abs(distance(long) - 2 * distance(short)) < 1e-9);
+
+  // And zooms out as much farther.
+  for (const camera of [short, long]) {
+    camera.zoom(1000);
+    camera.move(10_000);
+  }
+  assert.ok(Math.abs(distance(long) - 2 * distance(short)) < 1e-9);
+});

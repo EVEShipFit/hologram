@@ -9,9 +9,9 @@ export const VERTEX_COLUMNS = 4;
 export interface HullHeader {
   /** What the camera looks at. */
   centre: number[];
-  /** In metres, the mean radius of the ellipsoid around the hull, by which EVE sizes the camera. */
+  /** In metres, the mean radius of the ellipsoid around the hull; the viewer measures the scene in it. */
   size: number;
-  /** How far the hull reaches from the centre. */
+  /** How far the hull reaches from the centre, in metres; the camera keeps its distance by it. */
   radius: number;
   /** The lowest corner of the hull, in metres. */
   origin: number[];
