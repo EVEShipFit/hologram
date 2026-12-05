@@ -12,7 +12,7 @@ import { saveFile, type Converted } from "./convert.ts";
 
 /** In pixels; large enough for the fitting wheel at its largest. */
 export const SCREENSHOT_SIZE = 1024;
-const WEBP = { quality: 85, effort: 6 };
+const WEBP = { quality: 75, effort: 6 };
 const CHROMIUM_ARGS = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"];
 
 export interface Job {
