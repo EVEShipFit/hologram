@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-import { glob, readdir, readFile, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -7,7 +5,6 @@ import { chromium, type BrowserContext, type Page } from "playwright";
 import sharp from "sharp";
 import { createServer } from "vite";
 
-import { writeAtomic } from "./atomic.ts";
 import { saveFile, type Converted } from "./convert.ts";
 
 /** In pixels; large enough for the fitting wheel at its largest. */
@@ -118,71 +115,18 @@ async function rendererOf(context: BrowserContext): Promise<string> {
   }
 }
 
-async function version(name: string): Promise<string> {
-  return (JSON.parse(await readFile(`node_modules/${name}/package.json`, "utf8")) as { version: string }).version;
-}
-
-/** What the screenshots look like depends on; when any of these change, they are taken again. */
-async function viewerHash(): Promise<string> {
-  const hash = createHash("sha256");
-  hash.update(`playwright ${await version("playwright")} sharp ${await version("sharp")}\n`);
-  const files: string[] = [];
-  // This file holds how they are taken: the size, Chromium's flags and the quality.
-  for await (const file of glob(["src/**/*.ts", "preview/screenshot.*", "pipeline/screenshots.ts"])) files.push(file);
-  files.sort();
-  for (const file of files) hash.update(`${file}\n`).update(await readFile(file));
-  return hash.digest("hex");
-}
-
-/**
- * Adds a screenshot to each hull of `converted`, in `dir`. They are kept in `cache`, by the files of the hull and
- * the viewer, so only those of hulls or a viewer that changed are taken again.
- */
+/** Adds a screenshot to each hull of `converted`, in `dir`. */
 export async function addScreenshots(
   converted: Converted,
   types: Map<number, string>,
   dir: string,
-  cache: string,
-  progress: (name: string, error?: unknown, fromCache?: boolean) => void,
+  progress: (name: string, error?: unknown) => void,
 ): Promise<void> {
-  const viewer = await viewerHash();
-  const keys = new Map<string, string>();
-  for (const [name, { mesh, normalMaps }] of converted.hulls) {
-    const files = [mesh, ...normalMaps, ...converted.nebula, converted.grid];
-    keys.set(
-      name,
-      createHash("sha256")
-        .update(`${viewer} ${files.join(" ")}`)
-        .digest("hex")
-        .slice(0, 16),
-    );
-  }
-  const cached = (name: string) => join(cache, "screenshots", `${keys.get(name)}.webp`);
-  const use = async (name: string, content: Buffer, fromCache: boolean) => {
-    converted.hulls.get(name)!.screenshot = await saveFile(join(dir, "hologram"), content, "webp");
-    progress(name, undefined, fromCache);
-  };
-
-  const jobs: Job[] = [];
   const typeIds = new Map([...types].map(([typeId, hull]) => [hull, typeId]));
-  for (const name of converted.hulls.keys()) {
-    try {
-      await use(name, await readFile(cached(name)), true);
-    } catch {
-      jobs.push({ name, typeId: typeIds.get(name)! });
-    }
-  }
-  if (jobs.length > 0) {
-    await takeScreenshots(dir, jobs, async ({ name }, result) => {
-      if (result instanceof Error) return progress(name, result);
-      await writeAtomic(cached(name), result);
-      await use(name, result, false);
-    });
-  }
-
-  // Those of hulls or a viewer of before are not needed anymore.
-  const used = new Set([...keys.values()].map((key) => `${key}.webp`));
-  for (const file of await readdir(join(cache, "screenshots")).catch(() => [])) {
-    if (!used.has(file)) await rm(join(cache, "screenshots", file), { force: true });
-  }
+  const jobs = [...converted.hulls.keys()].map((name) => ({ name, typeId: typeIds.get(name)! }));
+  await takeScreenshots(dir, jobs, async ({ name }, result) => {
+    if (result instanceof Error) return progress(name, result);
+    converted.hulls.get(name)!.screenshot = await saveFile(join(dir, "hologram"), result, "webp");
+    progress(name);
+  });
 }

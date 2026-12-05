@@ -133,10 +133,10 @@ switch (positionals[0]) {
       // The viewer takes them from the build so far.
       const hulls = converted.hulls.size;
       done = 0;
-      await addScreenshots(converted, types, outDir, cacheDir, (name, error, fromCache) => {
+      await addScreenshots(converted, types, outDir, (name, error) => {
         const progress = `[${String(++done).padStart(width)}/${hulls}] screenshot`;
         if (error === undefined) {
-          console.log(`${progress} ${name}${fromCache ? " (cached)" : ""}`);
+          console.log(`${progress} ${name}`);
         } else {
           console.error(`${progress} ${name}:`, error);
           failedScreenshots++;
