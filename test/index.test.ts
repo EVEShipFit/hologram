@@ -50,7 +50,7 @@ test("a structure has a mesh, with a normal map for each part", { skip }, () => 
   assert.equal(hull.parts.length, structure.normalMaps.length);
 });
 
-test("every ship and structure is listed, in order", { skip }, () => {
+test("every hull is listed, in order", { skip }, () => {
   const typeIds = hologram.typeIds();
   assert.ok(typeIds.includes(RIFTER));
   assert.ok(typeIds.includes(ASTRAHUS));
@@ -60,7 +60,7 @@ test("every ship and structure is listed, in order", { skip }, () => {
   );
 });
 
-test("a type that is no ship or structure has no files", { skip }, () => {
+test("a type that is no hull has no files", { skip }, () => {
   assert.equal(hologram.ship(DAMAGE_CONTROL_II), undefined);
 });
 

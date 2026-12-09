@@ -12,7 +12,7 @@ export interface HologramOptions {
   baseUrl: string | URL;
 }
 
-/** The files of a ship or a structure. */
+/** The files of a ship, structure, deployable or container. */
 export interface ShipFiles {
   /** The mesh; `unpackHull` reads it, after unpacking it with gzip. */
   mesh: string;
@@ -22,7 +22,7 @@ export interface ShipFiles {
   screenshot?: string;
 }
 
-/** What is behind every ship and structure. */
+/** What is behind every hull. */
 export interface Backdrop {
   /** The faces of the cube of the nebula: +x, -x, +y, -y, +z, -z. */
   nebula: string[];
@@ -47,14 +47,14 @@ export class Hologram {
     this.#baseUrl = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
   }
 
-  /** The type IDs of all ships and structures, in order. */
+  /** The type IDs of all ships, structures, deployables and containers, in order. */
   typeIds(): number[] {
     return Array.from({ length: this.#raw.shipsLength() }, (_, i) => this.#raw.ships(i)!.typeId());
   }
 
   /**
-   * The files of a ship or a structure, like an Upwell citadel, or undefined for a type that is neither, or has no hull
-   * here.
+   * The files of a ship, a structure like an Upwell citadel, a deployable like a mobile depot, or a container; undefined
+   * for a type that is none of those, or has no hull here.
    */
   ship(typeId: number): ShipFiles | undefined {
     const ship = search(

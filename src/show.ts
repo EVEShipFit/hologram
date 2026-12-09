@@ -21,7 +21,7 @@ export interface ShowOptions {
 }
 
 /**
- * Shows a ship or a structure on a canvas, until the signal aborts. Resolves once it shows; rejects when it cannot,
+ * Shows a ship, structure, deployable or container on a canvas, until the signal aborts. Resolves once it shows; rejects when it cannot,
  * like when the browser has no WebGL 2, or the type has no hologram.
  *
  * The canvas is kept square, as wide as it is shown. Each call takes a canvas of its own: aborting frees its WebGL

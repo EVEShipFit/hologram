@@ -5,7 +5,7 @@ import type { Converted } from "./convert.ts";
 
 const NONE = 0xffff;
 
-/** Writes `hologram.dat`: which files each ship and structure uses, and those behind them. */
+/** Writes `hologram.dat`: which files each ship, structure, deployable and container uses, and those behind them. */
 export function writeIndex({ hulls, nebula, grid }: Converted, types: Map<number, string>): Uint8Array {
   const files: string[] = [];
   const fileIndex = new Map<string, number>();
