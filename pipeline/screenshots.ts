@@ -19,7 +19,7 @@ interface ScreenshotPage {
 }
 
 export interface Job {
-  /** Any ship or structure of the hull. */
+  /** Any type of the hull. */
   typeId: number;
   name: string;
 }

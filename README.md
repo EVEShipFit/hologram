@@ -4,9 +4,10 @@
 
 [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white)](https://discord.gg/S5V5BkvNf7)
 
-EVE Online's ships and structures in 3D, drawn as the hologram EVE shows while you simulate a fit.
+EVE Online's ships, structures, deployables and containers in 3D, drawn as the hologram EVE shows while you simulate a fit.
 
-Every published ship and structure (Upwell citadels, engineering complexes, refineries, and the like) has its hull here, converted from the client's own files, together with a picture of it in the same look.
+Every published ship, structure (Upwell citadels, engineering complexes, refineries, and the like), deployable (mobile depots, tractor units, and the like) and container has its hull here, converted from the client's own files, together with a picture of it in the same look.
+These are the types the dogma engine takes as the hull of a fit.
 
 ## Why?
 
@@ -27,7 +28,7 @@ A typical ship is under 100 KB, and most structures are under 200 KB.
 ```bash
 npm ci
 node pipeline/main.ts download   # fetch the latest SDE into sde/, and the client's resource index into cache/
-node pipeline/main.ts types      # list the hull of every ship and structure
+node pipeline/main.ts types      # list the hull of every ship, structure, deployable and container
 node pipeline/main.ts hulls      # read the mesh of every hull, and tell its size
 node pipeline/main.ts build      # convert the hulls, take their screenshots, and write them with hologram.dat to dist/
 node pipeline/main.ts compare old/  # tell whether dist/ differs from old/
@@ -36,7 +37,7 @@ node pipeline/main.ts compare old/  # tell whether dist/ differs from old/
 `pipeline/` makes the files; `src/` is the npm package that reads and shows them.
 
 ```bash
-npm run preview                  # look at the ships and structures of dist/ in a browser
+npm run preview                  # look at the hulls of dist/ in a browser
 ```
 
 Without `--build <number>`, commands use the newest SDE in `sde/`; `download` fetches the latest.
@@ -55,7 +56,7 @@ The screenshots are taken with the viewer in Chromium, drawn on the CPU by lavap
 - `hologram/`, the files. A file is named after a hash of its content, so it keeps its name while it does not change, and a mesh that several hulls share is there once.
   - `.hull`, a mesh, gzipped; `unpackHull` reads it.
   - `.webp`, a normal map of a part of a mesh, a face of the nebula behind the hulls, the grid below them, or a screenshot.
-- `hologram.dat`, a flatbuffer, described in [specs/](specs/hologram.fbs), which tells which files every ship and structure uses.
+- `hologram.dat`, a flatbuffer, described in [specs/](specs/hologram.fbs), which tells which files every ship, structure, deployable and container uses.
 
 ## npm
 
@@ -87,7 +88,7 @@ hologram.ship(35832); // Astrahus: structures are listed with the ships
 hologram.backdrop(); // { nebula, grid }
 ```
 
-To show a ship or a structure, as EVE does while you simulate a fit:
+To show a ship, structure, deployable or container, as EVE does while you simulate a fit:
 
 ```ts
 import { showShip } from "@eveshipfit/hologram";
@@ -99,7 +100,7 @@ await showShip(canvas, hologram, 587, { signal: controller.signal });
 It draws on the canvas with WebGL 2, kept square and as wide as the canvas is shown. Drag over it to rotate it, and scroll or pinch to zoom.
 Pass `controls` when another element lies over the canvas and should take the pointer instead.
 `showShip` rejects when it cannot show, like when the browser has no WebGL 2; show something else then.
-A screenshot is the ship or structure as `showShip` shows it at rest, 1024 by 1024 pixels: show it while the hull loads, or instead of it, and pass `glide: false` to have the hull take its place without a jump.
+A screenshot is the hull as `showShip` shows it at rest, 1024 by 1024 pixels: show it while the hull loads, or instead of it, and pass `glide: false` to have the hull take its place without a jump.
 Each call takes a canvas of its own: aborting the signal stops it, and frees its WebGL context. Show it again on a new canvas when the browser loses the WebGL context.
 
 The look, the camera and the grid are measured on screenshots of EVE, so details might differ; the numbers that set them are in `src/shaders.ts`, `src/scene.ts`, `src/camera.ts` and `pipeline/backdrop.ts`.

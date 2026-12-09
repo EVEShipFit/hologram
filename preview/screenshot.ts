@@ -1,5 +1,5 @@
 /**
- * Shows ships and structures at rest, for `pipeline/screenshots.ts`: `?size=<pixels>`. Sets `data-ready` on the body
+ * Shows hulls at rest, for `pipeline/screenshots.ts`: `?size=<pixels>`. Sets `data-ready` on the body
  * once `take` can be called, or `data-error` when it cannot.
  */
 
@@ -8,7 +8,7 @@ import { loadHologram, showShip, type Hologram } from "../src/index.ts";
 const size = Number(new URLSearchParams(location.search).get("size"));
 
 /**
- * Shows a ship or structure on a canvas of its own, and returns its pixels: 4 bytes each, from the bottom row up, as
+ * Shows a hull on a canvas of its own, and returns its pixels: 4 bytes each, from the bottom row up, as
  * WebGL has them; in base64.
  */
 async function take(hologram: Hologram, typeId: number): Promise<string> {

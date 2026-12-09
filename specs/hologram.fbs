@@ -16,7 +16,8 @@ table Hull {
     screenshot: uint16 = 65535;
 }
 
-/// A ship or a structure; the name is from when there were only ships.
+/// A ship, structure, deployable or container; the name is from when there
+/// were only ships.
 struct Ship {
     type_id: int32;
     /// Index into Hologram.hulls.

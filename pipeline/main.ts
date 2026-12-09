@@ -16,7 +16,7 @@ const USAGE = `Usage: node pipeline/main.ts [options] <command>
 
 Commands:
   download   fetch the latest SDE into sde/, and the client's resource index into cache/
-  types      list the hull of every ship and structure
+  types      list the hull of every ship, structure, deployable and container
   hulls      read the mesh of every hull, and tell its size
   build      convert the hulls, and what is behind them, to dist/hologram/, with an index in dist/hologram.dat;
              then take a screenshot of each hull, unless --no-screenshots
@@ -75,7 +75,7 @@ switch (positionals[0]) {
     const build = await pickBuild(false);
     const hulls = typeHulls(await readTables(await downloadSde(sdeDir, server, build)));
     for (const [typeId, hull] of hulls) console.log(`${typeId}\t${hull}`);
-    console.log(`Build ${build}: ${hulls.size} ships and structures, ${new Set(hulls.values()).size} hulls`);
+    console.log(`Build ${build}: ${hulls.size} types, ${new Set(hulls.values()).size} hulls`);
     break;
   }
   case "hulls": {

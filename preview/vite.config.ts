@@ -35,7 +35,7 @@ function names(): Plugin {
   };
 }
 
-/** A page to look at the ships and structures of a build in dist/. */
+/** A page to look at the ships, structures, deployables and containers of a build in dist/. */
 export default defineConfig({
   root: "preview",
   publicDir: "../dist",
